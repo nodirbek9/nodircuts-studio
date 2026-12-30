@@ -252,6 +252,14 @@ Plus **F74** honesty/rights warnings: missing `sourceAttribution` / `permissionC
 | 14 | `export_project` | `{ projectId, outputFolder?, formatOverride?, fileName? }` | `{ jobId, status: "queued" }` immediately | `NOT_APPROVED` unless `approvedRev === rev && pendingDraftCount === 0`; `LOW_DISK`; `FORBIDDEN_PATH` |
 | 15 | `get_job` | `{ jobId }` | `{ jobId, kind, status, progress, message, result?, error? }` | `NOT_FOUND` |
 
+### 7.1 M2 `STUB` Boundaries (Replaced in M4a / M4b / M5-core / M3B)
+- `packages/core/src/uzbek-captions.ts` (`STUB(M4a)`): Provides canonical apostrophe normalization (`U+02BB`/`U+02BC` + ASCII toggle), `uzbekMatchKey`, minimal `parseSrtCaptions`, and `enforceAsrDisabledGate`. Full script-authoritative alignment, FFmpeg pause alignment (`silencedetect`/RMS), 2–4 word / `<=2` line / orphan-suffix chunking, and Tap Sync (`<=150 ms`) arrive in **M4a**.
+- `packages/mcp/src/studio-handler.ts` (`render_frames`, `STUB(M5-core)`): Returns a valid 1x1 `#030304` PNG (`stub: true`) per requested frame until HyperFrames `captureFrameToBuffer` is wired in **M5-core** + **M3B**.
+- `packages/mcp/src/studio-handler.ts` (`check_quality`, `STUB(M4a/M5-core)`): Evaluates `dimensions`, `fps`, `duration`, `caption_overlap`, `safe_area` (Reel layer bounds), `attribution_warning`, and `ai_disclosure_warning` genuinely; marks `black_frames`, `frozen_frames`, `spelling_vs_script`, `missing_fonts`, `contrast`, `loudness_lufs`, and `audio_clipping` as `status: "not_evaluated"` (`measured: false`) until **M4a**/**M5-core**.
+- `packages/mcp/src/studio-handler.ts` (`set_captions` with `scriptText`, `STUB(M4a)`): Emits `STUB(M4a)` warning for pause-based alignment until **M4a**.
+- `packages/mcp/src/studio-handler.ts` (`export_project`, `STUB(M5-core)`): Enforces approval gate, folder allowlist, disk check, and non-overwrite naming (`name-2`), queuing a `Job` (`metadata.stub: true`) without running HyperFrames/FFmpeg export until **M5-core**.
+- `packages/core/src/templates-registry.ts`: Metadata-only `V1_TEMPLATES` catalog for `list_templates`; HTML/CSS template builders and golden frames arrive in `packages/templates` (**M4b**).
+
 ---
 
 ## 8. Clean-Room IP Policy (D16)
