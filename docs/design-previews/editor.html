@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none';">
+  <title>Muharrir — Nodircuts Studio</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body data-page="editor">
+  <a class="skip-link" href="#canvas-stage">Kanvasga oʻtish</a>
+
+  <div class="app-locked">
+    <header class="topbar" role="banner">
+      <div class="topbar-cluster topbar-cluster-left">
+        <a class="brand-mark" href="./index.html" aria-label="Nodircuts Studio — umumiy koʻrinish">
+          <span class="brand-glyph" aria-hidden="true">
+            <svg class="icon icon-sm" viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="2" y="2" width="12" height="12" rx="2.5"></rect>
+              <path d="M6 11V5l4 6V5"></path>
+            </svg>
+          </span>
+        </a>
+        <nav class="topbar-nav" aria-label="Asosiy sahifalar">
+          <a class="nav-link" href="./home.html">Bosh sahifa</a>
+          <a class="nav-link" href="./editor.html" aria-current="page">Muharrir</a>
+          <a class="nav-link" href="./captions.html">Subtitrlar</a>
+        </nav>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <span class="topbar-title" id="editor-project-title">Namuna: API tezkor darsi</span>
+        <span class="badge badge-namuna">Namuna</span>
+        <span id="editor-save-status" class="save-status tabular" aria-live="polite">Saqlandi · 14:22</span>
+      </div>
+
+      <div class="topbar-cluster">
+        <label class="sr-only" for="editor-format-select">Format</label>
+        <select id="editor-format-select" class="select select-compact tabular" aria-label="Loyiha formati">
+          <option value="reel">Reel · 1080×1920</option>
+          <option value="cover">Muqova · 1080×1920</option>
+          <option value="carousel">Karusel · 1080×1350</option>
+        </select>
+
+        <button type="button" class="btn btn-sm is-active-lime" id="btn-guides-popover" aria-expanded="false" aria-controls="guides-popover" aria-pressed="true">
+          <svg class="icon icon-sm" viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="2" y="2" width="12" height="12" rx="1.5"></rect>
+            <path d="M5 2v12M11 2v12M2 5h12M2 11h12"></path>
+          </svg>
+          <span>Zona</span>
+        </button>
+
+        <button type="button" class="btn btn-sm is-active-lime" id="btn-toggle-agent" aria-pressed="true" aria-controls="agent-panel">
+          <span class="status-dot is-accent" id="agent-toggle-dot" aria-hidden="true"></span>
+          <span>Agent</span>
+        </button>
+
+        <button type="button" class="btn btn-sm" id="btn-open-check" data-open-dialog="dialog-check">Tekshirish</button>
+        <button type="button" class="btn btn-sm btn-primary" id="btn-open-export" data-open-dialog="dialog-export">Eksport</button>
+        <button type="button" class="btn btn-sm btn-icon" data-open-dialog="dialog-shortcuts" aria-label="Klaviatura qisqartmalari">?</button>
+      </div>
+    </header>
+
+    <div id="editor-workspace" class="editor-workspace">
+      <aside class="pane pane-left" aria-label="Qatlamlar va media">
+        <div class="pane-head">
+          <div class="seg-group" role="tablist" aria-label="Chap panel boʻlimi">
+            <button type="button" class="seg-btn" id="tab-layers" role="tab" aria-selected="true" aria-controls="panel-layers">Qatlamlar</button>
+            <button type="button" class="seg-btn" id="tab-media" role="tab" aria-selected="false" aria-controls="panel-media">Media</button>
+          </div>
+          <span class="badge badge-quiet tabular" id="layer-count-badge">4</span>
+        </div>
+
+        <div class="pane-body">
+          <div id="panel-layers" role="tabpanel" aria-labelledby="tab-layers">
+            <ul id="editor-layer-list" class="layer-list" aria-label="Qatlamlar roʻyxati"></ul>
+          </div>
+
+          <div id="panel-media" role="tabpanel" aria-labelledby="tab-media" hidden>
+            <ul class="media-list" aria-label="Loyiha fayllari">
+              <li class="media-item">
+                <div class="media-thumb">
+                  <img src="./assets/thumbs/editor-scene-frame.svg" alt="Asosiy video eskizi">
+                </div>
+                <div class="layer-text">
+                  <span class="layer-name">talking-head.mp4</span>
+                  <span class="layer-sub tabular">00:24.0 · 1080×1920</span>
+                  <span class="layer-sub">Namuna</span>
+                </div>
+              </li>
+              <li class="media-item">
+                <div class="media-thumb">
+                  <img src="./assets/thumbs/reel-code-tech.svg" alt="Kod parchasi eskizi">
+                </div>
+                <div class="layer-text">
+                  <span class="layer-name">api-demo.png</span>
+                  <span class="layer-sub tabular">1080×1920 · PNG</span>
+                  <span class="layer-sub">Namuna</span>
+                </div>
+              </li>
+            </ul>
+            <p class="field-hint">Manba fayllar oʻzgartirilmaydi. Barcha tahrirlar loyiha JSONʼida saqlanadi.</p>
+          </div>
+        </div>
+      </aside>
+
+      <main id="canvas-stage" class="stage" aria-label="9:16 kanvas">
+        <div class="canvas-viewport">
+          <div id="editor-canvas" class="canvas-frame" role="region" aria-label="Oldindan koʻrish kanvasi">
+            <img class="canvas-bg" src="./assets/thumbs/editor-scene-frame.svg" alt="Namunaviy soʻzlovchi video kadri">
+
+            <span class="canvas-namuna-chip">Namuna</span>
+
+            <div class="canvas-logo" id="canvas-layer-logo">
+              <span class="status-dot is-accent" aria-hidden="true"></span>
+              <span>nodircuts</span>
+            </div>
+
+            <button type="button" class="canvas-headline-layer is-agent-touched" id="canvas-layer-headline" style="top:24.5%; font-size:15px;" aria-label="Sarlavha qatlami (agent tegilgan)">
+              <span class="agent-tag" id="tag-headline">Claude Code</span>
+              <span id="canvas-headline-text">APIʼni 3 barobar tezlashtiring</span>
+            </button>
+
+            <button type="button" class="canvas-caption-layer is-agent-touched" id="canvas-layer-caption" style="bottom:36.5%; font-size:13px;" aria-label="Subtitr qatlami (agent tegilgan)">
+              <span class="agent-tag" id="tag-caption">Claude Code</span>
+              <span id="canvas-caption-text">Oʻzgarish keshdan boshlanadi</span>
+            </button>
+
+            <div id="guide-layer" class="guide-layer" aria-hidden="true">
+              <div id="guide-reels">
+                <div class="guide-reels-top"><span class="guide-pill guide-pill-top tabular">270 px</span></div>
+                <div class="guide-reels-bottom"><span class="guide-pill guide-pill-bottom tabular">672 px · UI zona</span></div>
+                <div class="guide-reels-left"></div>
+                <div class="guide-reels-right"><span class="guide-pill guide-pill-right tabular" id="guide-right-label">120 px</span></div>
+              </div>
+
+              <div id="guide-3x4">
+                <div class="guide-crop-3x4-mask-top"></div>
+                <div class="guide-crop-3x4-mask-bottom"></div>
+                <div class="guide-crop-3x4"><span class="guide-crop-label tabular">3:4 profil · y=240..1680</span></div>
+              </div>
+
+              <div id="guide-4x5" hidden>
+                <div class="guide-crop-4x5"><span class="guide-crop-label guide-crop-label-quiet tabular">4:5 lenta</span></div>
+              </div>
+
+              <div id="guide-1x1" hidden>
+                <div class="guide-crop-1x1"><span class="guide-crop-label guide-crop-label-quiet tabular">1:1 eski</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="stage-readout tabular">
+          <span id="readout-format">1080×1920</span>
+          <span>·</span>
+          <span id="readout-time">00:04.12 / 00:24.00</span>
+          <span>·</span>
+          <span id="readout-guides">Reels + 3:4 (eksportda yashirin)</span>
+        </div>
+      </main>
+
+      <aside class="pane pane-right" aria-label="Tanlangan qatlam xususiyatlari">
+        <div class="pane-head">
+          <h2 class="pane-title">Xususiyatlar</h2>
+          <span class="badge badge-quiet" id="inspector-author-badge">Claude Code</span>
+        </div>
+        <div class="pane-body" id="editor-inspector"></div>
+      </aside>
+
+      <aside id="agent-panel" class="pane pane-agent" aria-label="Agent paneli">
+        <div class="pane-head">
+          <h2 class="pane-title">Agent paneli</h2>
+          <button type="button" class="btn btn-xs btn-icon" id="btn-hide-agent" aria-label="Agent panelini yopish">×</button>
+        </div>
+        <div class="pane-body">
+          <div class="agent-status-card" aria-live="polite">
+            <div class="agent-status-top">
+              <span class="agent-identity">
+                <span class="status-dot is-accent" id="agent-status-dot" aria-hidden="true"></span>
+                <span id="agent-name">Claude Code</span>
+              </span>
+              <span class="badge badge-quiet tabular" id="agent-rev-badge">rev 12 · qoralama</span>
+            </div>
+            <p class="agent-sentence" id="agent-sentence">
+              Subtitr va sarlavhani xavfsiz zonaga mosladim, tekshirishingiz uchun tayyor.
+            </p>
+            <div class="draft-actions">
+              <button type="button" class="btn btn-xs btn-danger-outline" id="btn-agent-stop">Stop</button>
+              <button type="button" class="btn btn-xs" id="btn-agent-toggle-disconnect">Aloqani sinash</button>
+            </div>
+          </div>
+
+          <div class="section-head">
+            <h3 class="pane-title">Oʻzgarishlar</h3>
+            <span class="section-meta tabular" id="draft-count-label">3 ta kutilmoqda</span>
+          </div>
+
+          <ul id="agent-draft-list" class="draft-list" aria-label="Agent takliflari"></ul>
+
+          <div class="agent-bulk-bar">
+            <div class="draft-actions">
+              <button type="button" class="btn btn-sm btn-primary" id="btn-accept-all">Barchasini qabul qilish</button>
+              <button type="button" class="btn btn-sm" id="btn-reject-all">Rad etish</button>
+            </div>
+            <p class="agent-note">Istalgan qatlamni oʻzingiz tahrirlashingiz mumkin — sizning tahriringiz doim ustun.</p>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <section class="timeline" aria-label="Taymlayn">
+      <div class="timeline-toolbar">
+        <div class="transport-group">
+          <button type="button" class="btn btn-xs" id="btn-step-back" aria-label="1 kadr orqaga">‹</button>
+          <button type="button" class="btn btn-xs" id="btn-play-toggle" aria-pressed="false" aria-label="Ijro etish">Play</button>
+          <button type="button" class="btn btn-xs" id="btn-step-fwd" aria-label="1 kadr oldinga">›</button>
+          <span class="badge badge-quiet tabular" id="timeline-timecode">00:04.12</span>
+        </div>
+
+        <div class="transport-group">
+          <button type="button" class="btn btn-xs" id="btn-split-clip">Boʻlish <kbd class="kbd">S</kbd></button>
+          <a class="btn btn-xs" href="./captions.html">Subtitrlar</a>
+        </div>
+      </div>
+
+      <div class="timeline-grid" id="timeline-grid">
+        <div class="timeline-ruler-row">
+          <div></div>
+          <div class="ruler-lane" id="timeline-ruler" aria-label="Vaqt shkalasi">
+            <span class="ruler-tick tabular" style="left:0%">00:00</span>
+            <span class="ruler-tick tabular" style="left:25%">00:06</span>
+            <span class="ruler-tick tabular" style="left:50%">00:12</span>
+            <span class="ruler-tick tabular" style="left:75%">00:18</span>
+            <span class="ruler-tick tabular" style="left:100%">00:24</span>
+          </div>
+        </div>
+
+        <div class="track-row">
+          <div class="track-label">Video</div>
+          <div class="track-lane" data-track="video">
+            <div class="clip is-video" style="left:0%; width:100%" data-layer-ref="video" role="button" tabindex="0" aria-label="Video klip">
+              <span class="clip-film-frame"><img src="./assets/thumbs/editor-scene-frame.svg" alt=""></span>
+              <span class="clip-film-frame"><img src="./assets/thumbs/editor-scene-frame.svg" alt=""></span>
+              <span class="clip-film-frame"><img src="./assets/thumbs/editor-scene-frame.svg" alt=""></span>
+              <span class="clip-film-frame"><img src="./assets/thumbs/editor-scene-frame.svg" alt=""></span>
+              <span class="clip-film-frame"><img src="./assets/thumbs/editor-scene-frame.svg" alt=""></span>
+              <span class="clip-film-frame"><img src="./assets/thumbs/editor-scene-frame.svg" alt=""></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="track-row">
+          <div class="track-label">Subtitr</div>
+          <div class="track-lane" data-track="captions">
+            <div class="clip is-agent-touched" style="left:2%; width:24%" data-layer-ref="caption">API tezkor darsi</div>
+            <div class="clip is-agent-touched is-selected" style="left:27%; width:28%" data-layer-ref="caption">Oʻzgarish keshdan boshlanadi</div>
+            <div class="clip" style="left:56%; width:22%" data-layer-ref="caption">Maʼlumot tez keladi</div>
+            <div class="clip" style="left:79%; width:19%" data-layer-ref="caption">Koʻproq misol koʻring</div>
+          </div>
+        </div>
+
+        <div class="track-row">
+          <div class="track-label">Matn</div>
+          <div class="track-lane" data-track="text">
+            <div class="clip is-agent-touched" style="left:0%; width:32%" data-layer-ref="headline">Sarlavha · Claude Code</div>
+            <div class="clip" style="left:74%; width:26%" data-layer-ref="logo">Logo · nodircuts</div>
+          </div>
+        </div>
+
+        <div class="track-row">
+          <div class="track-label">Ovoz</div>
+          <div class="track-lane" data-track="sound">
+            <div class="clip" style="left:0%; width:100%" data-layer-ref="video" aria-label="Ovoz toʻlqini -14 LUFS">
+              <div class="clip-waveform" id="timeline-waveform" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="guides-popover" class="popover-panel" role="dialog" aria-label="Xavfsiz zona va qirqim chiziqlari" hidden>
+    <div class="popover-row">
+      <div>
+        <label for="toggle-guide-reels">Reels UI zonasi</label>
+        <small>Yuqori 270 px, pastki 672 px</small>
+      </div>
+      <input id="toggle-guide-reels" type="checkbox" checked>
+    </div>
+    <div class="popover-row">
+      <div>
+        <label for="toggle-guide-meta65">Meta 65 px oʻng chegara</label>
+        <small>Standart: 120 px (tugmalar ustuni)</small>
+      </div>
+      <input id="toggle-guide-meta65" type="checkbox">
+    </div>
+    <div class="popover-row">
+      <div>
+        <label for="toggle-guide-3x4">3:4 profil qirqimi</label>
+        <small>1080×1440 (y = 240..1680)</small>
+      </div>
+      <input id="toggle-guide-3x4" type="checkbox" checked>
+    </div>
+    <div class="popover-row">
+      <div>
+        <label for="toggle-guide-4x5">4:5 lenta qirqimi</label>
+        <small>1080×1350 (y = 285..1635)</small>
+      </div>
+      <input id="toggle-guide-4x5" type="checkbox">
+    </div>
+    <div class="popover-row">
+      <div>
+        <label for="toggle-guide-1x1">1:1 eski qirqim</label>
+        <small>1080×1080 (y = 420..1500)</small>
+      </div>
+      <input id="toggle-guide-1x1" type="checkbox">
+    </div>
+    <p class="field-hint">Chiziqlar faqat koʻrishda koʻrinadi, eksportda doim yashiriladi.</p>
+  </div>
+
+  <dialog id="dialog-check" aria-labelledby="check-title">
+    <div class="dialog-head">
+      <h2 id="check-title" class="dialog-title">Sifat tekshiruvi</h2>
+      <button type="button" class="btn btn-xs btn-icon" data-close-dialog aria-label="Yopish">×</button>
+    </div>
+    <div class="dialog-body">
+      <div class="checklist-row"><span>Oʻlcham va kadr tezligi</span><span class="badge badge-well tabular">1080×1920 · 30 fps</span></div>
+      <div class="checklist-row"><span>Xavfsiz zona (subtitr va sarlavha)</span><span class="badge badge-well">Mos</span></div>
+      <div class="checklist-row"><span>Schibsted Grotesk shrifti (ʻ/ʼ)</span><span class="badge badge-well">Yuklangan</span></div>
+      <div class="checklist-row"><span>Kontrast (WCAG AA)</span><span class="badge badge-well tabular">17.57:1</span></div>
+      <div class="checklist-row"><span>Ovoz balandligi</span><span class="badge badge-well tabular">-14.0 LUFS</span></div>
+      <div class="checklist-row" id="check-draft-row"><span>Agent qoralamasi tasdigʻi</span><span class="badge badge-error" id="check-draft-badge">Tasdiqlanmagan</span></div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-sm" data-close-dialog>Yopish</button>
+      <button type="button" class="btn btn-sm btn-primary" id="btn-check-accept-draft">Qoralamani qabul qilish</button>
+    </div>
+  </dialog>
+
+  <dialog id="dialog-export" aria-labelledby="export-title">
+    <div class="dialog-head">
+      <h2 id="export-title" class="dialog-title">Eksport</h2>
+      <button type="button" class="btn btn-xs btn-icon" data-close-dialog aria-label="Yopish">×</button>
+    </div>
+    <div class="dialog-body" id="export-dialog-body"></div>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-sm" data-close-dialog>Yopish</button>
+      <button type="button" class="btn btn-sm btn-primary" id="btn-export-confirm">Eksport qilish</button>
+    </div>
+  </dialog>
+
+  <dialog id="dialog-palette" aria-labelledby="palette-title">
+    <div class="dialog-head">
+      <h2 id="palette-title" class="dialog-title">Buyruqlar paneli</h2>
+      <button type="button" class="btn btn-xs btn-icon" data-close-dialog aria-label="Yopish">×</button>
+    </div>
+    <div class="dialog-body">
+      <label class="sr-only" for="palette-search">Buyruq qidirish</label>
+      <input id="palette-search" class="input" type="search" placeholder="Ekran yoki amal qidiring…" autocomplete="off">
+      <ul id="palette-list" class="layer-list" role="listbox" aria-label="Buyruqlar"></ul>
+    </div>
+    <div class="dialog-foot">
+      <span class="field-hint">Esc bilan yopish</span>
+    </div>
+  </dialog>
+
+  <dialog id="dialog-shortcuts" class="dialog-wide" aria-labelledby="shortcuts-title">
+    <div class="dialog-head">
+      <h2 id="shortcuts-title" class="dialog-title">Klaviatura qisqartmalari</h2>
+      <button type="button" class="btn btn-xs btn-icon" data-close-dialog aria-label="Yopish">×</button>
+    </div>
+    <div class="dialog-body">
+      <div class="shortcut-grid" id="shortcuts-grid"></div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-sm" data-close-dialog>Yopish</button>
+    </div>
+  </dialog>
+
+  <script src="./app.js"></script>
+</body>
+</html>
