@@ -17,8 +17,12 @@ import {
   normalizeUzbekApostrophes,
   parseScriptYaml,
   parseSrtCaptions,
-  resolveNonOverwritePath,
 } from "@nodircuts/core";
+import {
+  checkQuality,
+  ExportQueue,
+  renderPreviewFrames,
+} from "@nodircuts/render";
 import type {
   AppSettings,
   AssetKind,
@@ -27,8 +31,6 @@ import type {
   EngineError,
   Job,
   Project,
-  QualityCheckItem,
-  QualityReport,
 } from "@nodircuts/schema";
 import {
   ApplyCommandsInputSchema,
@@ -38,7 +40,6 @@ import {
   createDefaultProject,
   CreateProjectInputSchema,
   ExportProjectInputSchema,
-  FORMAT_DIMENSIONS,
   GetBrandKitInputSchema,
   GetJobInputSchema,
   GetProjectInputSchema,
@@ -53,10 +54,6 @@ import {
 import type { z } from "zod/v4";
 import type { StudioRpcHandler, StudioRpcResult } from "./socket-host.js";
 
-// Valid 1x1 dark (#030304) PNG used only as a headless stub until M5-core plugs HyperFrames into Electron main.
-const STUB_PNG_1X1_BASE64 =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYmBgAAAAAwABwQ4A+gAAAABJRU5ErkJggg==";
-
 export interface LocalStudioState {
   version: string;
   socketPath: string;
@@ -70,9 +67,12 @@ export interface LocalStudioState {
 
 export interface LocalStudioHostController {
   state: LocalStudioState;
+  exportQueue: ExportQueue;
   handler: StudioRpcHandler;
   /** Test/UI helper representing owner accepting all drafts & approving rev (NOT an MCP tool). */
   approveProjectAsOwner(projectId: string): Project;
+  /** Shut down active/queued render jobs cleanly. */
+  close(): Promise<void>;
 }
 
 function errResult(
@@ -115,168 +115,8 @@ function inferAssetKind(filePath: string): AssetKind {
   return "script";
 }
 
-function buildHeadlessQualityChecks(project: Project): QualityCheckItem[] {
-  const dims = FORMAT_DIMENSIONS[project.format];
-  const hasCaptionOverlap = (() => {
-    const sorted = [...project.captions].sort((a, b) => a.start - b.start);
-    for (let i = 1; i < sorted.length; i++) {
-      if (sorted[i]!.start < sorted[i - 1]!.end) return true;
-    }
-    return false;
-  })();
-
-  const missingAttribution = project.layers.some(
-    (l) => (l.type === "image" || l.type === "video") && !l.sourceAttribution && !l.permissionConfirmed,
-  );
-
-  return [
-    {
-      id: "dimensions",
-      label: "Dimensions",
-      status: "pass",
-      measured: true,
-      value: `${dims.width}x${dims.height}`,
-      threshold: `${dims.width}x${dims.height}`,
-      message: `Format matches ${project.format}.`,
-    },
-    {
-      id: "fps",
-      label: "Frame rate",
-      status: "pass",
-      measured: true,
-      value: project.fps,
-      threshold: "24|25|30|60",
-      message: `FPS set to ${project.fps}.`,
-    },
-    {
-      id: "duration",
-      label: "Duration",
-      status: project.duration > 0 ? "pass" : "fail",
-      measured: true,
-      value: project.duration,
-      message: `Duration is ${project.duration}s.`,
-    },
-    {
-      id: "black_frames",
-      label: "Black frames",
-      status: "not_evaluated",
-      measured: false,
-      message: "Media scan runs in packages/render (M5-core).",
-    },
-    {
-      id: "frozen_frames",
-      label: "Frozen frames",
-      status: "not_evaluated",
-      measured: false,
-      message: "Media scan runs in packages/render (M5-core).",
-    },
-    {
-      id: "caption_overlap",
-      label: "Caption overlap",
-      status: hasCaptionOverlap ? "fail" : "pass",
-      measured: true,
-      value: hasCaptionOverlap,
-      message: hasCaptionOverlap
-        ? "One or more captions overlap in time."
-        : "No caption timing overlap detected.",
-      ...(hasCaptionOverlap
-        ? { fixHint: "Adjust overlapping caption start/end times via set_captions or apply_commands." }
-        : {}),
-    },
-    {
-      id: "safe_area",
-      label: "Safe area",
-      status: (() => {
-        if (project.format !== "reel_1080x1920") return "not_evaluated" as const;
-        const dimsLocal = FORMAT_DIMENSIONS[project.format];
-        const minX = 65;
-        const maxX = dimsLocal.width - 120;
-        const minY = 270;
-        const maxY = dimsLocal.height - 672;
-        const outOfBounds = project.layers.some(
-          (l) =>
-            (l.type === "text" || l.type === "captions") &&
-            (l.frame.x < minX ||
-              l.frame.y < minY ||
-              l.frame.x + l.frame.width > maxX ||
-              l.frame.y + l.frame.height > maxY),
-        );
-        return outOfBounds ? ("warn" as const) : ("pass" as const);
-      })(),
-      measured: project.format === "reel_1080x1920",
-      value: project.format === "reel_1080x1920",
-      message:
-        project.format === "reel_1080x1920"
-          ? "Text/caption layer bounding boxes checked against Reels safe area (65/120/270/672)."
-          : "Rendered safe-area check runs in packages/render (M5-core).",
-    },
-    {
-      id: "spelling_vs_script",
-      label: "Spelling vs script",
-      status: "not_evaluated",
-      measured: false,
-      message: "STUB(M4a): Full script diff runs with Uzbek caption engine (M4a/M5-core).",
-    },
-    {
-      id: "missing_fonts",
-      label: "Fonts",
-      status: "not_evaluated",
-      measured: false,
-      message: "STUB(M5-core): Chromium document.fonts verification runs in packages/render (M5-core).",
-    },
-    {
-      id: "contrast",
-      label: "Contrast",
-      status: "not_evaluated",
-      measured: false,
-      threshold: ">=4.5:1",
-      message: "STUB(M5-core): Rendered contrast verification runs in packages/render (M5-core).",
-    },
-    {
-      id: "loudness_lufs",
-      label: "Audio loudness",
-      status: "not_evaluated",
-      measured: false,
-      threshold: "-14 LUFS",
-      message: "FFmpeg ebur128 loudness check runs in packages/render (M5-core).",
-    },
-    {
-      id: "audio_clipping",
-      label: "Audio clipping",
-      status: "not_evaluated",
-      measured: false,
-      message: "FFmpeg astats clipping check runs in packages/render (M5-core).",
-    },
-    ...(missingAttribution
-      ? [
-          {
-            id: "attribution_warning" as const,
-            label: "Source attribution",
-            status: "warn" as const,
-            measured: true,
-            value: true,
-            message: "One or more media layers lack source attribution or permission confirmation.",
-            fixHint: "Add sourceAttribution or confirm permissionConfirmed on imported media layers.",
-          },
-        ]
-      : []),
-    ...(project.isAvatarVideo
-      ? [
-          {
-            id: "ai_disclosure_warning" as const,
-            label: "AI label disclosure",
-            status: "warn" as const,
-            measured: true,
-            value: true,
-            message: "Avatar video detected: include AI disclosure label text before publishing.",
-          },
-        ]
-      : []),
-  ];
-}
-
 /**
- * Create a headless/in-process Studio RPC handler backed by `@nodircuts/core`.
+ * Create a headless/in-process Studio RPC handler backed by `@nodircuts/core` and `@nodircuts/render`.
  * Reused by MCP contract tests and as a template for Electron Main's socket host.
  */
 export function createLocalStudioHostHandler(options?: {
@@ -295,6 +135,7 @@ export function createLocalStudioHostHandler(options?: {
     activeProjectId: null,
     connectedAgents: new Set(["mcp"]),
   };
+  const exportQueue = new ExportQueue(state.jobs);
 
   let idCounter = 1;
   const makeId = (prefix: string) => `${prefix}-${idCounter++}-${randomUUID().slice(0, 6)}`;
@@ -668,29 +509,11 @@ export function createLocalStudioHostHandler(options?: {
           );
         }
         const effective = input.includeDraft ? materializeDraftProject(project) : project;
-        const dims = FORMAT_DIMENSIONS[effective.format];
-        const targets: Array<{ label: string; timestamp?: number; slideIndex?: number }> = [];
-
-        for (const ts of input.timestamps ?? []) {
-          targets.push({ label: `t=${ts.toFixed(2)}s`, timestamp: ts });
-        }
-        for (const si of input.slideIndices ?? []) {
-          targets.push({ label: `slide=${si}`, slideIndex: si });
-        }
-        if (targets.length === 0) {
-          targets.push({ label: "t=0.00s", timestamp: 0 });
-        }
-
-        const frames = targets.slice(0, 6).map((t) => ({
-          label: t.label,
-          ...(t.timestamp !== undefined ? { timestamp: t.timestamp } : {}),
-          ...(t.slideIndex !== undefined ? { slideIndex: t.slideIndex } : {}),
-          mimeType: "image/png" as const,
-          dataBase64: STUB_PNG_1X1_BASE64,
-          width: dims.width,
-          height: dims.height,
-          stub: true,
-        }));
+        const brandKit = state.brandKits.get(effective.brandKitId) ?? defaultBrand;
+        const frames = await renderPreviewFrames(effective, brandKit, {
+          timestamps: input.timestamps,
+          slideIndices: input.slideIndices,
+        });
 
         return {
           ok: true,
@@ -715,22 +538,18 @@ export function createLocalStudioHostHandler(options?: {
             "Call list_projects to inspect valid project IDs.",
           );
         }
+        let resolvedMediaPath: string | undefined;
         if (input.mediaPath) {
           const check = await assertAllowedPath(input.mediaPath, state.settings.allowedFolders);
           if (!check.ok) return check;
+          resolvedMediaPath = check.realPath;
         }
         const effective = input.includeDraft ? materializeDraftProject(project) : project;
-        const checks = buildHeadlessQualityChecks(effective);
-        const hasFail = checks.some((c) => c.status === "fail");
-        const hasWarn = checks.some((c) => c.status === "warn");
-        const report: QualityReport = {
-          projectId: project.id,
-          rev: project.rev,
-          checkedAt: nowIso(),
-          overallStatus: hasFail ? "fail" : hasWarn ? "warn" : "pass",
-          checks,
-          warnings: checks.filter((c) => c.status === "warn").map((c) => c.message),
-        };
+        const brandKit = state.brandKits.get(effective.brandKitId) ?? defaultBrand;
+        const report = await checkQuality(effective, brandKit, {
+          mediaPath: resolvedMediaPath,
+          now: nowIso(),
+        });
         return {
           ok: true,
           result: {
@@ -840,25 +659,17 @@ export function createLocalStudioHostHandler(options?: {
         if (!diskCheck.ok) return diskCheck;
 
         const fileName = input.fileName ?? `${project.id}.mp4`;
-        const outputPathPreview = await resolveNonOverwritePath(path.join(outputDir, path.basename(fileName)));
-
         const jobId = makeId("job");
-        const job: Job = {
-          id: jobId,
-          kind: "export",
-          projectId: project.id,
-          status: "queued",
-          progress: 0,
-          createdAt: nowIso(),
-          outputPath: outputPathPreview,
-          metadata: {
-            rev: project.rev,
-            format: input.formatOverride ?? project.format,
-            stub: true,
-            note: "STUB(M5-core): export job queued; HyperFrames/FFmpeg render worker plugs in during M5-core.",
-          },
-        };
-        state.jobs.set(jobId, job);
+        const brandKit = state.brandKits.get(project.brandKitId) ?? defaultBrand;
+        const { outputPathPreview } = await exportQueue.enqueueExport({
+          jobId,
+          project,
+          brandKit,
+          outputDir,
+          fileName,
+          formatOverride: input.formatOverride,
+          minFreeDiskMb: state.settings.minFreeDiskMb,
+        });
 
         return {
           ok: true,
@@ -901,6 +712,7 @@ export function createLocalStudioHostHandler(options?: {
 
   return {
     state,
+    exportQueue,
     handler,
     approveProjectAsOwner(projectId: string): Project {
       const project = state.projects.get(projectId);
@@ -924,6 +736,9 @@ export function createLocalStudioHostHandler(options?: {
       };
       state.projects.set(projectId, approved);
       return approved;
+    },
+    close(): Promise<void> {
+      return exportQueue.shutdown();
     },
   };
 }

@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MCP_TOOL_NAMES } from "@nodircuts/schema";
+import { measureLoudness } from "@nodircuts/render";
 import {
   createLocalStudioHostHandler,
   createStudioMcpServer,
@@ -21,6 +22,10 @@ const FIXTURE_SRT = path.resolve(
   import.meta.dirname,
   "../../../../tests/fixtures/namuna-captions.srt",
 );
+const FIXTURE_VIDEO_10S = path.resolve(
+  import.meta.dirname,
+  "../../../../tests/fixtures/namuna-10s.mp4",
+);
 
 describe("@nodircuts/mcp contract tests over real Unix domain socket", () => {
   let tmpDir: string;
@@ -28,6 +33,7 @@ describe("@nodircuts/mcp contract tests over real Unix domain socket", () => {
   let outsideDir: string;
   let sockPath: string;
   let host: StudioSocketHostHandle | null = null;
+  let activeController: { close: () => Promise<void> } | null = null;
 
   beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "nodircuts-m2-mcp-"));
@@ -39,6 +45,10 @@ describe("@nodircuts/mcp contract tests over real Unix domain socket", () => {
   });
 
   afterEach(async () => {
+    if (activeController) {
+      await activeController.close();
+      activeController = null;
+    }
     if (host) {
       await host.close();
       host = null;
@@ -85,6 +95,7 @@ describe("@nodircuts/mcp contract tests over real Unix domain socket", () => {
       socketPath: sockPath,
       settings: { allowedFolders: [allowedDir] },
     });
+    activeController = controller;
     host = await createStudioSocketHost(controller.handler, { socketPath: sockPath });
 
     // Verify Unix socket mode is strictly 0600
@@ -248,18 +259,21 @@ describe("@nodircuts/mcp contract tests over real Unix domain socket", () => {
     expect(fetched.result.pendingDraftCount).toBeGreaterThan(0);
     expect(fetched.result.effectiveProject?.title).toBe("Drafted Reel Title");
 
-    // 10. render_frames (cap <= 6 enforced)
-    const frames = await client.call<{ frames: Array<{ mimeType: string; stub: boolean }> }>(
-      "render_frames",
-      {
-        projectId,
-        timestamps: [0.5, 2.0, 4.5],
-      },
-    );
+    // 10. render_frames (cap <= 6 enforced; real HyperFrames PNGs, stub: false)
+    const frames = await client.call<{
+      frames: Array<{ mimeType: string; stub: boolean; dataBase64: string; width: number; height: number }>;
+    }>("render_frames", {
+      projectId,
+      timestamps: [0.5, 2.0, 4.5],
+    });
     expect(frames.ok).toBe(true);
     if (!frames.ok) return;
     expect(frames.result.frames).toHaveLength(3);
     expect(frames.result.frames[0]?.mimeType).toBe("image/png");
+    expect(frames.result.frames[0]?.stub).toBe(false);
+    expect(frames.result.frames[0]?.width).toBeGreaterThan(1);
+    const pngBytes = Buffer.from(frames.result.frames[0]!.dataBase64, "base64");
+    expect(pngBytes.subarray(0, 4).toString("hex")).toBe("89504e47");
 
     // Test >6 cap via McpServer tool validation path
     const mcp = createStudioMcpServer({ socketPath: sockPath });
@@ -278,15 +292,21 @@ describe("@nodircuts/mcp contract tests over real Unix domain socket", () => {
       }).success,
     ).toBe(false);
 
-    // 11. check_quality
-    const qc = await client.call<{ status: string; report: { checks: unknown[] } }>(
-      "check_quality",
-      { projectId, includeDraft: true },
-    );
+    // 11. check_quality (real 12 checks; missing_fonts & contrast measured)
+    const qc = await client.call<{
+      status: string;
+      report: { checks: Array<{ id: string; measured: boolean; status: string }> };
+    }>("check_quality", { projectId, includeDraft: true });
     expect(qc.ok).toBe(true);
     if (!qc.ok) return;
     expect(qc.result.status).toBe("completed");
     expect(qc.result.report.checks.length).toBeGreaterThanOrEqual(12);
+    const fontsCheck = qc.result.report.checks.find((c) => c.id === "missing_fonts");
+    const contrastCheck = qc.result.report.checks.find((c) => c.id === "contrast");
+    expect(fontsCheck?.measured).toBe(true);
+    expect(fontsCheck?.status).toBe("pass");
+    expect(contrastCheck?.measured).toBe(true);
+    expect(contrastCheck?.status).toBe("pass");
 
     // 12. request_review
     const reqRev = await client.call<{ review: { id: string; status: string } }>(
@@ -337,8 +357,8 @@ describe("@nodircuts/mcp contract tests over real Unix domain socket", () => {
     expect(job.ok).toBe(true);
     if (!job.ok) return;
     expect(job.result.job.id).toBe(exported.result.jobId);
-    expect(job.result.job.status).toBe("queued");
-  });
+    expect(["queued", "running", "completed"]).toContain(job.result.job.status);
+  }, 45_000);
 
   it("returns a clear closed-app error offering to open Studio when socket is missing", async () => {
     const missingSock = path.join(tmpDir, "nonexistent.sock");
@@ -379,6 +399,7 @@ describe("@nodircuts/mcp contract tests over real Unix domain socket", () => {
       socketPath: sockPath,
       settings: { allowedFolders: [allowedDir] },
     });
+    activeController = controller;
     host = await createStudioSocketHost(controller.handler, { socketPath: sockPath });
 
     const mcpServer = createStudioMcpServer({ socketPath: sockPath });
@@ -655,7 +676,7 @@ describe("@nodircuts/mcp contract tests over real Unix domain socket", () => {
     } finally {
       await mcpServer.close();
     }
-  });
+  }, 45_000);
 
   it("spawns packages/mcp/dist/cli.js over stdio and lists all 15 tools", async () => {
     const cliPath = path.resolve(import.meta.dirname, "../../dist/cli.js");
@@ -742,5 +763,115 @@ describe("@nodircuts/mcp contract tests over real Unix domain socket", () => {
       child.kill();
     }
   });
+
+  it("completes real MCP check_quality (12 measured checks) and export_project (-14 LUFS) with namuna-10s.mp4", async () => {
+    const sampleVideo = path.join(allowedDir, "namuna-10s.mp4");
+    const sampleSrt = path.join(allowedDir, "captions.srt");
+    const sampleScript = path.join(allowedDir, "script.yaml");
+    await fs.copyFile(FIXTURE_VIDEO_10S, sampleVideo);
+    await fs.copyFile(FIXTURE_SRT, sampleSrt);
+    await fs.copyFile(FIXTURE_SCRIPT, sampleScript);
+
+    const controller = createLocalStudioHostHandler({
+      socketPath: sockPath,
+      settings: { allowedFolders: [allowedDir] },
+    });
+    activeController = controller;
+    host = await createStudioSocketHost(controller.handler, { socketPath: sockPath });
+
+    const client = new StudioSocketClient({ socketPath: sockPath });
+    const created = await client.call<{ project: { id: string; rev: number } }>("create_project", {
+      title: "Namuna Real Export",
+      format: "reel_1080x1920",
+      templateId: "talking-head-reel",
+      targetFolder: allowedDir,
+      scriptPath: sampleScript,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const projectId = created.result.project.id;
+
+    const impVideo = await client.call<{ rev: number }>("import_asset", {
+      projectId,
+      path: sampleVideo,
+      kind: "video",
+      sourceAttribution: "Namuna synthetic fixture",
+      permissionConfirmed: true,
+    });
+    expect(impVideo.ok).toBe(true);
+    if (!impVideo.ok) return;
+
+    const impScript = await client.call<{ rev: number }>("import_asset", {
+      projectId,
+      path: sampleScript,
+      kind: "script",
+    });
+    expect(impScript.ok).toBe(true);
+    if (!impScript.ok) return;
+
+    const setCaps = await client.call<{ rev: number }>("set_captions", {
+      projectId,
+      expected_rev: impScript.result.rev,
+      srtPath: sampleSrt,
+    });
+    expect(setCaps.ok).toBe(true);
+
+    const qc = await client.call<{
+      status: string;
+      report: {
+        overallStatus: string;
+        checks: Array<{ id: string; status: string; measured: boolean }>;
+      };
+    }>("check_quality", { projectId, includeDraft: true });
+    expect(qc.ok).toBe(true);
+    if (!qc.ok) return;
+    expect(qc.result.report.checks.length).toBeGreaterThanOrEqual(12);
+    for (const checkId of [
+      "dimensions",
+      "fps",
+      "duration",
+      "black_frames",
+      "frozen_frames",
+      "caption_overlap",
+      "safe_area",
+      "spelling_vs_script",
+      "missing_fonts",
+      "contrast",
+      "loudness_lufs",
+      "audio_clipping",
+    ]) {
+      const item = qc.result.report.checks.find((c) => c.id === checkId);
+      expect(item?.measured).toBe(true);
+    }
+
+    controller.approveProjectAsOwner(projectId);
+    const exp = await client.call<{ jobId: string; status: string }>("export_project", {
+      projectId,
+      outputFolder: allowedDir,
+      fileName: "mcp-real-export.mp4",
+    });
+    expect(exp.ok).toBe(true);
+    if (!exp.ok) return;
+    expect(exp.result.status).toBe("queued");
+
+    const doneJob = await controller.exportQueue.waitForJob(exp.result.jobId, 120_000);
+    expect(doneJob.status).toBe("completed");
+    expect(doneJob.outputPath).toBe(path.join(allowedDir, "mcp-real-export.mp4"));
+    expect(doneJob.metadata.stub).toBe(false);
+
+    const jobViaRpc = await client.call<{
+      job: { status: string; outputPath: string; outputSha256: string };
+    }>("get_job", { jobId: exp.result.jobId });
+    expect(jobViaRpc.ok).toBe(true);
+    if (!jobViaRpc.ok) return;
+    expect(jobViaRpc.result.job.status).toBe("completed");
+    expect(jobViaRpc.result.job.outputSha256).toMatch(/^[0-9a-f]{64}$/);
+
+    const loudness = await measureLoudness(doneJob.outputPath!);
+    expect(loudness.hasAudio).toBe(true);
+    expect(loudness.integratedLufs).not.toBeNull();
+    expect(loudness.integratedLufs!).toBeGreaterThan(-15.5);
+    expect(loudness.integratedLufs!).toBeLessThan(-12.5);
+  }, 150_000);
 });
 
