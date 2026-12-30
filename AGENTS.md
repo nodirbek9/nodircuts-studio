@@ -45,6 +45,6 @@
 - **`docs/HANDOFF.md`**: Before stopping on a quota/limit or context handoff, write goal, done, next exact step, failing test (if any), and files touched.
 
 ## 6. Model Preferences (Antigravity)
-- Planning, architecture, UI/UX design: `gemini-4-carbon-high`
+- Planning, architecture, UI/UX design: `gemini-4-carbon-medium`
 - Core implementation: `gemini-4-neon-medium`
 - Fast / smaller tasks: `gemini-helium-medium`

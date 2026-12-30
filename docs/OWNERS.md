@@ -65,7 +65,7 @@ Note: `packages/core/src/index.ts` pre-exports `export * from "./uzbek-captions.
 ## 5. User Model Preferences (Antigravity)
 
 Exact model IDs explicitly specified by the owner:
-- Planning, architecture, UI/UX design: **`gemini-4-carbon-high`**
+- Planning, architecture, UI/UX design: **`gemini-4-carbon-medium`**
 - Core implementation: **`gemini-4-neon-medium`**
 - Fast / smaller tasks: **`gemini-helium-medium`**
 
