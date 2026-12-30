@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none';">
+  <title>Subtitrlar — Nodircuts Studio</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body data-page="captions">
+  <a class="skip-link" href="#cue-list">Subtitrlar roʻyxatiga oʻtish</a>
+
+  <div class="captions-shell">
+    <header class="topbar" role="banner">
+      <div class="topbar-cluster topbar-cluster-left">
+        <a class="brand-mark" href="./index.html" aria-label="Nodircuts Studio — umumiy koʻrinish">
+          <span class="brand-glyph" aria-hidden="true">
+            <svg class="icon icon-sm" viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="2" y="2" width="12" height="12" rx="2.5"></rect>
+              <path d="M6 11V5l4 6V5"></path>
+            </svg>
+          </span>
+        </a>
+        <nav class="topbar-nav" aria-label="Asosiy sahifalar">
+          <a class="nav-link" href="./home.html">Bosh sahifa</a>
+          <a class="nav-link" href="./editor.html">Muharrir</a>
+          <a class="nav-link" href="./captions.html" aria-current="page">Subtitrlar</a>
+        </nav>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <span class="topbar-title">Namuna: API tezkor darsi</span>
+        <span class="badge badge-namuna">Namuna</span>
+      </div>
+
+      <div class="topbar-cluster">
+        <span id="captions-save-status" class="save-status tabular" aria-live="polite">Saqlandi · 14:22</span>
+        <button type="button" class="btn btn-sm" data-open-dialog="dialog-palette" aria-label="Buyruqlar paneli">
+          <span>Buyruqlar</span>
+          <kbd class="kbd">⌘K</kbd>
+        </button>
+        <button type="button" class="btn btn-sm btn-icon" data-open-dialog="dialog-shortcuts" aria-label="Klaviatura qisqartmalari">?</button>
+      </div>
+    </header>
+
+    <div class="captions-subbar" role="toolbar" aria-label="Subtitr asboblari">
+      <div class="captions-subbar-group">
+        <span class="badge badge-quiet" id="captions-source-badge">Manba: ssenariy + Tap Sync</span>
+        <span class="badge badge-well tabular" id="captions-count-badge">6 ta qator</span>
+        <span class="badge badge-quiet" id="captions-diag-badge" aria-live="polite">1 ta ogohlantirish</span>
+      </div>
+
+      <div class="captions-subbar-group">
+        <div class="seg-group" role="group" aria-label="Apostrof uslubi">
+          <button type="button" class="seg-btn" id="btn-style-typographic" aria-pressed="true">Tipografik ʻ / ʼ</button>
+          <button type="button" class="seg-btn" id="btn-style-ascii" aria-pressed="false">ASCII &apos;</button>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" id="btn-toggle-tapsync" aria-pressed="false">Tap Sync</button>
+      </div>
+    </div>
+
+    <div class="captions-workspace">
+      <aside class="captions-preview-col" aria-label="Video oldindan koʻrish">
+        <div class="captions-canvas-wrap">
+          <div class="canvas-frame" role="region" aria-label="Subtitrli video koʻrinishi">
+            <img class="canvas-bg" src="./assets/thumbs/editor-scene-frame.svg" alt="Namunaviy video kadri">
+            <span class="canvas-namuna-chip">Namuna</span>
+
+            <div class="canvas-caption-layer" id="captions-preview-overlay" style="bottom:36.5%; font-size:13px;" aria-live="polite">
+              <span id="captions-preview-text">Oʻzgarish keshdan boshlanadi</span>
+            </div>
+
+            <div class="guide-layer" aria-hidden="true">
+              <div class="guide-reels-top"></div>
+              <div class="guide-reels-bottom"><span class="guide-pill guide-pill-bottom tabular">672 px</span></div>
+              <div class="guide-reels-right"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="captions-transport">
+          <div class="transport-group">
+            <button type="button" class="btn btn-xs" id="cap-play-toggle" aria-pressed="false">Play</button>
+            <button type="button" class="btn btn-xs" id="cap-prev-cue" aria-label="Oldingi subtitr">‹</button>
+            <button type="button" class="btn btn-xs" id="cap-next-cue" aria-label="Keyingi subtitr">›</button>
+          </div>
+          <span class="badge badge-quiet tabular" id="cap-timecode">00:02.40 / 00:18.00</span>
+        </div>
+      </aside>
+
+      <main class="captions-list-col" aria-label="Subtitrlar roʻyxati">
+        <div id="tapsync-bar" class="tapsync-bar" tabindex="0" role="region" aria-label="Tap Sync boshqaruv paneli" hidden>
+          <div class="tapsync-info">
+            <span class="tapsync-title">Tap Sync faol — har bir iborada Space bosing</span>
+            <span class="tapsync-desc tabular" id="tapsync-status-text">Navbatdagi qator: #1 · 0 / 6 belgilandi</span>
+          </div>
+          <div class="tapsync-actions">
+            <button type="button" class="btn btn-sm btn-primary" id="btn-tapsync-stamp">Belgilash <kbd class="kbd">Space</kbd></button>
+            <button type="button" class="btn btn-sm" id="btn-tapsync-reset">Qaytadan</button>
+            <button type="button" class="btn btn-sm" id="btn-tapsync-exit">Tugatish</button>
+          </div>
+        </div>
+
+        <div id="cue-list" class="cue-list-scroll" role="list" aria-label="Subtitr qatorlari"></div>
+      </main>
+    </div>
+  </div>
+
+  <dialog id="dialog-palette" aria-labelledby="palette-title">
+    <div class="dialog-head">
+      <h2 id="palette-title" class="dialog-title">Buyruqlar paneli</h2>
+      <button type="button" class="btn btn-xs btn-icon" data-close-dialog aria-label="Yopish">×</button>
+    </div>
+    <div class="dialog-body">
+      <label class="sr-only" for="palette-search">Buyruq qidirish</label>
+      <input id="palette-search" class="input" type="search" placeholder="Ekran yoki amal qidiring…" autocomplete="off">
+      <ul id="palette-list" class="layer-list" role="listbox" aria-label="Buyruqlar"></ul>
+    </div>
+    <div class="dialog-foot">
+      <span class="field-hint">Esc bilan yopish</span>
+    </div>
+  </dialog>
+
+  <dialog id="dialog-shortcuts" class="dialog-wide" aria-labelledby="shortcuts-title">
+    <div class="dialog-head">
+      <h2 id="shortcuts-title" class="dialog-title">Klaviatura qisqartmalari</h2>
+      <button type="button" class="btn btn-xs btn-icon" data-close-dialog aria-label="Yopish">×</button>
+    </div>
+    <div class="dialog-body">
+      <div class="shortcut-grid" id="shortcuts-grid"></div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-sm" data-close-dialog>Yopish</button>
+    </div>
+  </dialog>
+
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none';">
+  <title>Bosh sahifa — Nodircuts Studio</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body data-page="home">
+  <a class="skip-link" href="#main-content">Asosiy kontentga oʻtish</a>
+
+  <div class="home-shell">
+    <header class="topbar" role="banner">
+      <div class="topbar-cluster topbar-cluster-left">
+        <a class="brand-mark" href="./index.html" aria-label="Nodircuts Studio — umumiy koʻrinish">
+          <span class="brand-glyph" aria-hidden="true">
+            <svg class="icon icon-sm" viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="2" y="2" width="12" height="12" rx="2.5"></rect>
+              <path d="M6 11V5l4 6V5"></path>
+            </svg>
+          </span>
+          <span>Nodircuts Studio</span>
+        </a>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <nav class="topbar-nav" aria-label="Asosiy sahifalar">
+          <a class="nav-link" href="./home.html" aria-current="page">Bosh sahifa</a>
+          <a class="nav-link" href="./editor.html">Muharrir</a>
+          <a class="nav-link" href="./captions.html">Subtitrlar</a>
+        </nav>
+      </div>
+
+      <div class="topbar-cluster">
+        <span id="home-agent-chip" class="badge badge-agent-outline" aria-live="polite">
+          <span class="status-dot is-accent" aria-hidden="true"></span>
+          <span>Claude Code · ulangan</span>
+        </span>
+        <span class="badge badge-namuna">Namuna</span>
+        <button type="button" class="btn btn-sm" data-open-dialog="dialog-palette" aria-label="Buyruqlar paneli">
+          <span>Buyruqlar</span>
+          <kbd class="kbd">⌘K</kbd>
+        </button>
+        <button type="button" class="btn btn-sm btn-icon" data-open-dialog="dialog-shortcuts" aria-label="Klaviatura qisqartmalari">?</button>
+      </div>
+    </header>
+
+    <main id="main-content" class="home-main">
+      <div class="home-header-row">
+        <div>
+          <h1>Bosh sahifa</h1>
+          <p class="home-subtitle">Yangi Reel, muqova yoki karuselni boshlang — barcha maʼlumotlar &ldquo;Namuna&rdquo; sifatida belgilangan.</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="btn-new-project" data-open-dialog="dialog-new-project">
+          <svg class="icon icon-sm" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 3v10M3 8h10"></path>
+          </svg>
+          <span>Yangi loyiha</span>
+        </button>
+      </div>
+
+      <div id="home-state-banner" class="state-banner" role="status" aria-live="polite" hidden></div>
+
+      <section class="home-upper" aria-label="Oxirgi loyihalar va fayl tashlash zonasi">
+        <div class="section-block">
+          <div class="section-head">
+            <h2>Oxirgi loyihalar</h2>
+            <span class="section-meta tabular" id="home-projects-meta">4 ta loyiha · Namuna</span>
+          </div>
+          <div id="home-projects-region"></div>
+        </div>
+
+        <aside class="section-block" aria-label="Video yoki ssenariy tashlash">
+          <div id="home-dropzone" class="dropzone" tabindex="0" role="region" aria-label="Fayl tashlash zonasi">
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 10V3m0 0L5 6m3-3 3 3"></path>
+                <path d="M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"></path>
+              </svg>
+            </div>
+            <h3>Faylni shu yerga tashlang</h3>
+            <p>MP4, MOV, SRT yoki <span class="tabular">script.yaml</span> — papkadan alohida fayllar ham ishlaydi.</p>
+            <input id="home-file-input" type="file" accept=".mp4,.mov,.srt,.yaml,.yml,.png,.jpg" class="sr-only" aria-label="Fayl tanlash">
+            <button type="button" class="btn btn-sm" id="btn-pick-file">Fayl tanlash</button>
+            <div id="dropzone-result" class="dropzone-result" aria-live="polite" hidden></div>
+          </div>
+        </aside>
+      </section>
+
+      <section class="section-block" aria-labelledby="templates-heading">
+        <div class="section-head">
+          <h2 id="templates-heading">Shablonlar</h2>
+          <span class="section-meta" id="templates-meta">6 ta tayyor shablon · Namuna</span>
+        </div>
+        <div id="home-templates-grid" class="templates-grid" role="list" aria-label="Shablonlar roʻyxati"></div>
+      </section>
+    </main>
+
+    <footer class="utility-bar" aria-label="Koʻrinish holatlari">
+      <div class="state-switcher" role="group" aria-label="Ekran holatini almashtirish">
+        <span class="state-switcher-label">Holat:</span>
+        <button type="button" class="state-pill" data-home-state="default" aria-pressed="true">Faol</button>
+        <button type="button" class="state-pill" data-home-state="empty" aria-pressed="false">Boʻsh</button>
+        <button type="button" class="state-pill" data-home-state="loading" aria-pressed="false">Yuklanmoqda</button>
+        <button type="button" class="state-pill" data-home-state="success" aria-pressed="false">Tayyor</button>
+        <button type="button" class="state-pill" data-home-state="warning" aria-pressed="false">Ogohlantirish</button>
+        <button type="button" class="state-pill" data-home-state="error" aria-pressed="false">Xato</button>
+        <button type="button" class="state-pill" data-home-state="missing" aria-pressed="false">Fayl yoʻq</button>
+        <button type="button" class="state-pill" data-home-state="low-disk" aria-pressed="false">Disk kam</button>
+        <button type="button" class="state-pill" data-home-state="disconnected" aria-pressed="false">Agent uzilgan</button>
+      </div>
+      <span class="utility-meta">Oflayn HTML prototip · M3A</span>
+    </footer>
+  </div>
+
+  <dialog id="dialog-new-project" aria-labelledby="new-project-title">
+    <form method="dialog" id="form-new-project">
+      <div class="dialog-head">
+        <h2 id="new-project-title" class="dialog-title">Yangi loyiha</h2>
+        <button type="button" class="btn btn-xs btn-icon" data-close-dialog aria-label="Yopish">×</button>
+      </div>
+      <div class="dialog-body">
+        <div class="field">
+          <label class="field-label" for="np-title">Loyiha nomi</label>
+          <input id="np-title" class="input" type="text" value="Namuna: Yangi Reel" required>
+        </div>
+        <div class="prop-grid-2">
+          <div class="field">
+            <label class="field-label" for="np-format">Format</label>
+            <select id="np-format" class="select">
+              <option value="reel_1080x1920">Reel · 1080×1920</option>
+              <option value="cover_1080x1920">Muqova · 1080×1920</option>
+              <option value="carousel_1080x1350">Karusel · 1080×1350</option>
+              <option value="single_1080x1080">Bitta rasm · 1080×1080</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="np-template">Shablon</label>
+            <select id="np-template" class="select">
+              <option value="talking-head">Soʻzlovchi Reel</option>
+              <option value="code-tech">Kod va texnologiya</option>
+              <option value="split-broll">Boʻlingan B-Roll</option>
+              <option value="cover-reel">Reel muqovasi (3:4)</option>
+              <option value="carousel-tech">Texnik karusel</option>
+              <option value="single-quote">Iqtibos / post</option>
+            </select>
+          </div>
+        </div>
+        <p class="field-hint">Yangi loyiha manba mediasini oʻzgartirmaydi va avtomatik ravishda mahalliy papkada saqlanadi.</p>
+      </div>
+      <div class="dialog-foot">
+        <button type="button" class="btn btn-sm" data-close-dialog>Bekor qilish</button>
+        <button type="submit" class="btn btn-sm btn-primary">Muharrirda ochish</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialog-palette" aria-labelledby="palette-title">
+    <div class="dialog-head">
+      <h2 id="palette-title" class="dialog-title">Buyruqlar paneli</h2>
+      <button type="button" class="btn btn-xs btn-icon" data-close-dialog aria-label="Yopish">×</button>
+    </div>
+    <div class="dialog-body">
+      <label class="sr-only" for="palette-search">Buyruq qidirish</label>
+      <input id="palette-search" class="input" type="search" placeholder="Ekran yoki amal qidiring…" autocomplete="off">
+      <ul id="palette-list" class="layer-list" role="listbox" aria-label="Buyruqlar"></ul>
+    </div>
+    <div class="dialog-foot">
+      <span class="field-hint">Esc bilan yopish</span>
+    </div>
+  </dialog>
+
+  <dialog id="dialog-shortcuts" class="dialog-wide" aria-labelledby="shortcuts-title">
+    <div class="dialog-head">
+      <h2 id="shortcuts-title" class="dialog-title">Klaviatura qisqartmalari</h2>
+      <button type="button" class="btn btn-xs btn-icon" data-close-dialog aria-label="Yopish">×</button>
+    </div>
+    <div class="dialog-body">
+      <div class="shortcut-grid" id="shortcuts-grid"></div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-sm" data-close-dialog>Yopish</button>
+    </div>
+  </dialog>
+
+  <script src="./app.js"></script>
+</body>
+</html>
