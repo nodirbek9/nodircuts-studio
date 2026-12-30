@@ -1,0 +1,44 @@
+schemaVersion: 1
+id: namuna-mixed-apostrophes
+title: "Namuna: aralash apostrof sinovi"
+label: "Namuna"
+isSample: true
+language: uz-Latn
+apostropheStyle: mixed
+durationSeconds: 10.0
+sourceNote: "Synthetic Namuna fixture for Stage 2/4 apostrophe normalization and Uzbek chunking tests."
+segments:
+  - id: mix-1
+    start: 0.15
+    end: 1.65
+    text: "Namuna: yangi o'zgarish va O‘zbekiston"
+    expectedTypographic: "Namuna: yangi oʻzgarish va Oʻzbekiston"
+    expectedAscii: "Namuna: yangi o'zgarish va O'zbekiston"
+  - id: mix-2
+    start: 1.95
+    end: 3.65
+    text: "Bir g’oya, tez qo`llanma va koʻrsatish"
+    expectedTypographic: "Bir gʻoya, tez qoʻllanma va koʻrsatish"
+    expectedAscii: "Bir g'oya, tez qo'llanma va ko'rsatish"
+  - id: mix-3
+    start: 4.05
+    end: 5.95
+    text: "Muhim ma'lumot va e’lon"
+    expectedTypographic: "Muhim maʼlumot va eʼlon"
+    expectedAscii: "Muhim ma'lumot va e'lon"
+  - id: mix-4
+    start: 6.35
+    end: 8.25
+    text: "Bu oʼzgarish, gʼoya, ta‘lim va sanʼat"
+    expectedTypographic: "Bu oʻzgarish, gʻoya, taʼlim va sanʼat"
+    expectedAscii: "Bu o'zgarish, g'oya, ta'lim va san'at"
+  - id: mix-5
+    start: 8.65
+    end: 9.85
+    text: "Tayyor fayl Finder'da ko`rsatiladi"
+    expectedTypographic: "Tayyor fayl Finderʼda koʻrsatiladi"
+    expectedAscii: "Tayyor fayl Finder'da ko'rsatiladi"
+stressCases:
+  longAgglutinativeWord: "Namuna: avtomatlashtirilganligidandir tushunmovchiliklarimizni"
+  orphanSuffixes: "Bu dasturda ham loyiha uchun fayllar bilan tayyor-ku"
+  moreThanTwoLines: "Namuna sifatida yozilgan juda uzun gap oʻquvchi uchun ikki qatordan oshib ketadigan subtitr holatini tekshirishga moʻljallangan"

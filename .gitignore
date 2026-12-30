@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+
+# Build and generated output artifacts
+dist/
+out/
+spikes/stage1-render/out/
+spikes/stage1-render/composition/fonts/
+spikes/stage1-render/composition/namuna-10s.mp4
+
+# Keep Stage 1 parity evidence trackable
+!docs/spikes/parity/
+!docs/spikes/parity/*.png
+!docs/spikes/parity/metrics.json
+
+# Release binaries (keep CHECKSUMS.txt trackable)
+release/*.dmg
+release/*.dmg.blockmap
+release/*.zip
+release/*.tar.gz
+release/*.AppImage
+release/*.exe
+!release/CHECKSUMS.txt
+
+# Logs and temp files
+*.log
+npm-debug.log*
+pnpm-debug.log*
+*.tmp
+.tmp/
+temp/
+.cache/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Local secrets and certificates
+.env
+.env.local
+.env.*.local
+*.p12
+*.pfx
+
+# Test artifacts
+coverage/
+playwright-report/
+test-results/
