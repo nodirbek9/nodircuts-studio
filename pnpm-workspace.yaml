@@ -9,5 +9,6 @@ engineStrict: true
 
 allowBuilds:
   esbuild: true
+  electron: true
   puppeteer: false
   '@swc/core': true
