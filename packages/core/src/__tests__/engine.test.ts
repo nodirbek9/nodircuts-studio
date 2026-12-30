@@ -478,4 +478,285 @@ describe("@nodircuts/core command engine", () => {
     expect(asr.error.code).toBe("ASR_DISABLED_SHOW_PRICE");
     expect(asr.error.message).toContain("$0.0060");
   });
+
+  it("property-tests 5 seeds x 100 random commands across all 19 variants then 100 undos & 100 redos", () => {
+    const seeds = [101, 2026, 424242, 777777, 987654321];
+    const observedTypes = new Set<string>();
+
+    for (const seed of seeds) {
+      const rng = mulberry32(seed);
+      const initial = createDefaultProject({
+        id: `proj-prop-${seed}`,
+        title: "Namuna: property sinovi",
+        format: "carousel_1080x1350",
+        createdAt: isoAt(0),
+        duration: 45,
+      });
+      const initialJson = JSON.stringify(initial);
+
+      let state: Project = initial;
+      const inverses: InverseOperation[] = [];
+      const commands: Command[] = [];
+      const snapshots: string[] = [initialJson];
+
+      let seq = 1;
+
+      for (let i = 1; i <= 100; i++) {
+        const authors = ["owner", "claude", "antigravity"] as const;
+        const author = authors[Math.floor(rng() * authors.length)]!;
+        const base = {
+          id: `p-${seed}-cmd-${i}`,
+          author,
+          time: isoAt(i),
+          expectedRev: state.rev,
+        };
+
+        // Pick from all 19 variants with precondition fallbacks
+        const op = (i <= 19 ? i - 1 : Math.floor(rng() * 19)) % 19;
+        let cmd: Command;
+
+        if (op === 0 || (op === 1 && state.layers.length === 0) || (op === 2 && state.layers.length === 0)) {
+          cmd = {
+            ...base,
+            type: "layer.add",
+            layer: {
+              id: `l-${seed}-${seq++}`,
+              type: "text",
+              frame: { x: 65, y: 300 + (i % 6) * 20, width: 700, height: 100, rotation: 0 },
+              start: 0,
+              end: 4 + (i % 8),
+              style: { color: "#f7f7f5" },
+              text: `Namuna qatlam ${i}`,
+              locked: false,
+              createdBy: author,
+            },
+          };
+        } else if (op === 1 && state.layers.length > 0) {
+          const target = state.layers[Math.floor(rng() * state.layers.length)]!;
+          cmd = { ...base, type: "layer.update", layerId: target.id, patch: { text: `Matn ${i}` } };
+        } else if (op === 2 && state.layers.length > 0) {
+          const target = state.layers[Math.floor(rng() * state.layers.length)]!;
+          cmd = { ...base, type: "layer.remove", layerId: target.id };
+        } else if (
+          op === 3 ||
+          ((op === 4 || op === 5 || op === 6 || op === 7) && state.captions.length === 0)
+        ) {
+          cmd = {
+            ...base,
+            type: "caption.set",
+            captions: [
+              {
+                id: `cap-${seed}-${seq++}`,
+                text: "Birinchi qisqa ibora",
+                start: 0.5,
+                end: 3.0,
+                emphasis: ["ibora"],
+                source: "script",
+              },
+              {
+                id: `cap-${seed}-${seq++}`,
+                text: "Ikkinchi muhim maʼlumot",
+                start: 3.2,
+                end: 6.0,
+                emphasis: ["maʼlumot"],
+                source: "script",
+              },
+            ],
+          };
+        } else if (op === 4 && state.captions.length > 0) {
+          const target = state.captions[Math.floor(rng() * state.captions.length)]!;
+          cmd = { ...base, type: "caption.update", captionId: target.id, patch: { text: `Subtitr ${i}` } };
+        } else if (op === 5 && state.captions.some((c) => c.end - c.start >= 0.4)) {
+          const splittable = state.captions.find((c) => c.end - c.start >= 0.4)!;
+          const mid = Number(((splittable.start + splittable.end) / 2).toFixed(3));
+          cmd = {
+            ...base,
+            type: "caption.split",
+            captionId: splittable.id,
+            atSeconds: mid,
+            newCaptionId: `cap-${seed}-${seq++}`,
+          };
+        } else if (op === 6 && state.captions.length >= 2) {
+          cmd = {
+            ...base,
+            type: "caption.merge",
+            firstCaptionId: state.captions[0]!.id,
+            secondCaptionId: state.captions[1]!.id,
+          };
+        } else if (op === 7 && state.captions.length > 0) {
+          const target = state.captions[Math.floor(rng() * state.captions.length)]!;
+          cmd = { ...base, type: "caption.nudge", captionId: target.id, deltaMs: i % 2 === 0 ? 50 : -50 };
+        } else if (op === 8 || ((op === 9 || op === 10) && state.tracks.length <= 4)) {
+          cmd = {
+            ...base,
+            type: "track.add",
+            track: { id: `trk-${seed}-${seq++}`, kind: "text", muted: false, locked: false, label: `T${i}` },
+          };
+        } else if (op === 9 && state.tracks.length > 0) {
+          const target = state.tracks[Math.floor(rng() * state.tracks.length)]!;
+          cmd = { ...base, type: "track.update", trackId: target.id, patch: { muted: i % 2 === 0 } };
+        } else if (op === 10 && state.tracks.length > 4) {
+          const removable = state.tracks[state.tracks.length - 1]!;
+          cmd = { ...base, type: "track.remove", trackId: removable.id };
+        } else if (op === 11 || ((op === 12 || op === 13 || op === 14) && state.slides.length < 2)) {
+          cmd = {
+            ...base,
+            type: "slide.add",
+            slide: {
+              id: `sld-${seed}-${seq++}`,
+              index: state.slides.length,
+              kind: state.slides.length === 0 ? "cover" : "body",
+              title: `Slayd ${i}`,
+              layerIds: [],
+            },
+          };
+        } else if (op === 12 && state.slides.length > 0) {
+          const target = state.slides[Math.floor(rng() * state.slides.length)]!;
+          cmd = { ...base, type: "slide.update", slideId: target.id, patch: { title: `Slayd yangi ${i}` } };
+        } else if (op === 13 && state.slides.length > 1) {
+          const target = state.slides[state.slides.length - 1]!;
+          cmd = { ...base, type: "slide.remove", slideId: target.id };
+        } else if (op === 14 && state.slides.length >= 2) {
+          const rotated = [...state.slides.slice(1).map((s) => s.id), state.slides[0]!.id];
+          cmd = { ...base, type: "slide.reorder", slideIds: rotated };
+        } else if (op === 15) {
+          cmd = { ...base, type: "brand.apply", brandKitId: i % 2 === 0 ? "brand-default" : "brand-alt" };
+        } else if (op === 16) {
+          cmd = {
+            ...base,
+            type: "brand.update",
+            brandKitId: state.brandKitId,
+            patch: { apostropheStyle: i % 2 === 0 ? "typographic" : "ascii" },
+          };
+        } else if (op === 17) {
+          cmd = {
+            ...base,
+            type: "template.apply",
+            templateId: i % 2 === 0 ? "tech-carousel" : "talking-head-reel",
+          };
+        } else {
+          cmd = { ...base, type: "project.update", patch: { title: `Namuna #${i}`, duration: 15 + (i % 30) } };
+        }
+
+        const res = applyCommand(state, cmd);
+        expect(res.ok).toBe(true);
+        if (!res.ok) throw new Error(`Seed ${seed} step ${i} (${cmd.type}) failed: ${res.error.message}`);
+        observedTypes.add(cmd.type);
+        state = res.state;
+        inverses.push(res.inverse);
+        commands.push(cmd);
+        snapshots.push(JSON.stringify(state));
+      }
+
+      const finalJson = JSON.stringify(state);
+      expect(state.rev).toBe(100);
+      expect(state.auditLog).toHaveLength(100);
+
+      for (let i = 99; i >= 0; i--) {
+        const u = undoCommand(state, inverses[i]!);
+        expect(u.ok).toBe(true);
+        if (!u.ok) throw new Error(u.error.message);
+        state = u.state;
+        expect(JSON.stringify(state)).toBe(snapshots[i]);
+      }
+      expect(state).toEqual(initial);
+      expect(JSON.stringify(state)).toBe(initialJson);
+
+      for (let i = 0; i < 100; i++) {
+        const r = redoCommand(state, commands[i]!);
+        expect(r.ok).toBe(true);
+        if (!r.ok) throw new Error(r.error.message);
+        state = r.state;
+        expect(JSON.stringify(state)).toBe(snapshots[i + 1]);
+      }
+      expect(JSON.stringify(state)).toBe(finalJson);
+    }
+
+    expect(observedTypes.size).toBe(19);
+  });
+
+  it("refuses stale and future revisions across applyCommand, applyAgentBatch, and applyOwnerEdit", () => {
+    const base = createDefaultProject({
+      id: "p-rev-refusal",
+      title: "Rev 0",
+      format: "reel_1080x1920",
+      createdAt: isoAt(0),
+    });
+
+    const step1 = applyCommand(base, {
+      id: "c1",
+      author: "owner",
+      time: isoAt(1),
+      expectedRev: 0,
+      type: "project.update",
+      patch: { title: "Rev 1" },
+    });
+    expect(step1.ok).toBe(true);
+    if (!step1.ok) return;
+
+    // Lower rev refused
+    const lowRev = applyCommand(step1.state, {
+      id: "c-low",
+      author: "antigravity",
+      time: isoAt(2),
+      expectedRev: 0,
+      type: "project.update",
+      patch: { title: "Mutate?" },
+    });
+    expect(lowRev.ok).toBe(false);
+    if (!lowRev.ok) {
+      expect(lowRev.error.code).toBe("STALE_REV");
+      expect(lowRev.error.currentRev).toBe(1);
+      expect(lowRev.error.fixHint).toContain("1");
+    }
+
+    // Higher (future) rev refused
+    const highRev = applyCommand(step1.state, {
+      id: "c-high",
+      author: "claude",
+      time: isoAt(3),
+      expectedRev: 99,
+      type: "project.update",
+      patch: { title: "Future?" },
+    });
+    expect(highRev.ok).toBe(false);
+    if (!highRev.ok) {
+      expect(highRev.error.code).toBe("STALE_REV");
+      expect(highRev.error.currentRev).toBe(1);
+    }
+
+    // applyAgentBatch stale rev refused (including dry_run)
+    const batchStale = applyAgentBatch(step1.state, {
+      author: "claude",
+      expected_rev: 0,
+      dry_run: true,
+      batch: [{ type: "project.update", patch: { title: "Batch Stale" } }],
+      now: isoAt(4),
+      makeId: (p) => `${p}-stale`,
+    });
+    expect(batchStale.ok).toBe(false);
+    if (!batchStale.ok) {
+      expect(batchStale.error.code).toBe("STALE_REV");
+      expect(batchStale.error.currentRev).toBe(1);
+    }
+
+    // applyOwnerEdit stale rev refused
+    const ownerStale = applyOwnerEdit(step1.state, {
+      id: "c-owner-stale",
+      author: "owner",
+      time: isoAt(5),
+      expectedRev: 0,
+      type: "project.update",
+      patch: { title: "Owner Stale" },
+    });
+    expect(ownerStale.ok).toBe(false);
+    if (!ownerStale.ok) {
+      expect(ownerStale.error.code).toBe("STALE_REV");
+      expect(ownerStale.error.currentRev).toBe(1);
+    }
+
+    expect(step1.state.title).toBe("Rev 1");
+    expect(step1.state.rev).toBe(1);
+  });
 });
+

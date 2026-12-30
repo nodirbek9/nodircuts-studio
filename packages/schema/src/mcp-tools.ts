@@ -63,6 +63,7 @@ export const ProjectSummarySchema = z.object({
 export const ListProjectsOutputSchema = z.object({
   projects: z.array(ProjectSummarySchema),
   total: z.number().int().nonnegative(),
+  hint: z.string().optional(),
 });
 
 // 3. create_project
@@ -239,6 +240,8 @@ export const GetReviewInputSchema = z.object({
 export const GetReviewOutputSchema = z.object({
   review: ReviewSchema.nullable(),
   reviews: z.array(ReviewSchema),
+  currentRev: z.number().int().nonnegative().optional(),
+  approvedRev: z.number().int().nonnegative().optional(),
 });
 
 // 14. export_project

@@ -10,9 +10,11 @@ import {
   createReviewRequest,
   enforceAsrDisabledGate,
   getFreeDiskMb,
+  getTemplateById,
   inspectImmutableAsset,
   listTemplates,
   materializeDraftProject,
+  normalizeUzbekApostrophes,
   parseScriptYaml,
   parseSrtCaptions,
   resolveNonOverwritePath,
@@ -48,6 +50,7 @@ import {
   RequestReviewInputSchema,
   SetCaptionsInputSchema,
 } from "@nodircuts/schema";
+import type { z } from "zod/v4";
 import type { StudioRpcHandler, StudioRpcResult } from "./socket-host.js";
 
 // Valid 1x1 dark (#030304) PNG used only as a headless stub until M5-core plugs HyperFrames into Electron main.
@@ -79,6 +82,28 @@ function errResult(
   extra?: Partial<Pick<EngineError, "currentRev" | "details">>,
 ): StudioRpcResult {
   return { ok: false, error: { code, message, fixHint, ...extra } };
+}
+
+function parseInput<T>(
+  schema: z.ZodType<T>,
+  rawParams: unknown,
+  toolName: string,
+): { ok: true; data: T } | { ok: false; errorResult: StudioRpcResult } {
+  const parsed = schema.safeParse(rawParams ?? {});
+  if (!parsed.success) {
+    const detail = parsed.error.issues
+      .map((i) => `${i.path.join(".") || "input"}: ${i.message}`)
+      .join("; ");
+    return {
+      ok: false,
+      errorResult: errResult(
+        "VALIDATION_ERROR",
+        `Invalid arguments for '${toolName}': ${detail}`,
+        `Fix the input arguments to match the '${toolName}' tool schema.`,
+      ),
+    };
+  }
+  return { ok: true, data: parsed.data };
 }
 
 function inferAssetKind(filePath: string): AssetKind {
@@ -161,34 +186,51 @@ function buildHeadlessQualityChecks(project: Project): QualityCheckItem[] {
     {
       id: "safe_area",
       label: "Safe area",
-      status: "pass",
-      measured: true,
-      value: true,
-      message: "Safe area bounds verified against default insets.",
+      status: (() => {
+        if (project.format !== "reel_1080x1920") return "not_evaluated" as const;
+        const dimsLocal = FORMAT_DIMENSIONS[project.format];
+        const minX = 65;
+        const maxX = dimsLocal.width - 120;
+        const minY = 270;
+        const maxY = dimsLocal.height - 672;
+        const outOfBounds = project.layers.some(
+          (l) =>
+            (l.type === "text" || l.type === "captions") &&
+            (l.frame.x < minX ||
+              l.frame.y < minY ||
+              l.frame.x + l.frame.width > maxX ||
+              l.frame.y + l.frame.height > maxY),
+        );
+        return outOfBounds ? ("warn" as const) : ("pass" as const);
+      })(),
+      measured: project.format === "reel_1080x1920",
+      value: project.format === "reel_1080x1920",
+      message:
+        project.format === "reel_1080x1920"
+          ? "Text/caption layer bounding boxes checked against Reels safe area (65/120/270/672)."
+          : "Rendered safe-area check runs in packages/render (M5-core).",
     },
     {
       id: "spelling_vs_script",
       label: "Spelling vs script",
       status: "not_evaluated",
       measured: false,
-      message: "Full script diff runs with Uzbek caption engine (M4a/M5-core).",
+      message: "STUB(M4a): Full script diff runs with Uzbek caption engine (M4a/M5-core).",
     },
     {
       id: "missing_fonts",
       label: "Fonts",
-      status: "pass",
-      measured: true,
-      value: "Schibsted Grotesk",
-      message: "Default font family Schibsted Grotesk configured.",
+      status: "not_evaluated",
+      measured: false,
+      message: "STUB(M5-core): Chromium document.fonts verification runs in packages/render (M5-core).",
     },
     {
       id: "contrast",
       label: "Contrast",
-      status: "pass",
-      measured: true,
-      value: "17:1",
+      status: "not_evaluated",
+      measured: false,
       threshold: ">=4.5:1",
-      message: "Default palette #f7f7f5 on #030304 exceeds 4.5:1 contrast.",
+      message: "STUB(M5-core): Rendered contrast verification runs in packages/render (M5-core).",
     },
     {
       id: "loudness_lufs",
@@ -287,7 +329,9 @@ export function createLocalStudioHostHandler(options?: {
       }
 
       case "list_projects": {
-        const input = ListProjectsInputSchema.parse(rawParams);
+        const parsed = parseInput(ListProjectsInputSchema, rawParams, "list_projects");
+        if (!parsed.ok) return parsed.errorResult;
+        const input = parsed.data;
         let list = Array.from(state.projects.values());
         if (input.format) {
           list = list.filter((p) => p.format === input.format);
@@ -295,6 +339,10 @@ export function createLocalStudioHostHandler(options?: {
         list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
         const total = list.length;
         if (input.limit) list = list.slice(0, input.limit);
+        const hint =
+          state.settings.allowedFolders.length === 0 && total === 0
+            ? "No allowed folders configured. Add a project folder in Sozlamalar first."
+            : undefined;
         return {
           ok: true,
           result: {
@@ -311,12 +359,29 @@ export function createLocalStudioHostHandler(options?: {
               updatedAt: p.updatedAt,
             })),
             total,
+            ...(hint ? { hint } : {}),
           },
         };
       }
 
       case "create_project": {
-        const input = CreateProjectInputSchema.parse(rawParams);
+        const parsed = parseInput(CreateProjectInputSchema, rawParams, "create_project");
+        if (!parsed.ok) return parsed.errorResult;
+        const input = parsed.data;
+        if (input.templateId && !getTemplateById(input.templateId)) {
+          return errResult(
+            "NOT_FOUND",
+            `Template '${input.templateId}' was not found.`,
+            "Call list_templates to inspect valid v1 template IDs.",
+          );
+        }
+        if (input.brandKitId && !state.brandKits.has(input.brandKitId)) {
+          return errResult(
+            "NOT_FOUND",
+            `BrandKit '${input.brandKitId}' was not found.`,
+            "Call get_brand_kit to inspect available brand kit IDs.",
+          );
+        }
         if (input.targetFolder) {
           const check = await assertAllowedPath(input.targetFolder, state.settings.allowedFolders);
           if (!check.ok) return check;
@@ -363,7 +428,9 @@ export function createLocalStudioHostHandler(options?: {
       }
 
       case "get_project": {
-        const input = GetProjectInputSchema.parse(rawParams);
+        const parsed = parseInput(GetProjectInputSchema, rawParams, "get_project");
+        if (!parsed.ok) return parsed.errorResult;
+        const input = parsed.data;
         const project = state.projects.get(input.projectId);
         if (!project) {
           return errResult(
@@ -383,7 +450,9 @@ export function createLocalStudioHostHandler(options?: {
       }
 
       case "list_templates": {
-        const input = ListTemplatesInputSchema.parse(rawParams);
+        const parsed = parseInput(ListTemplatesInputSchema, rawParams, "list_templates");
+        if (!parsed.ok) return parsed.errorResult;
+        const input = parsed.data;
         return {
           ok: true,
           result: {
@@ -393,7 +462,9 @@ export function createLocalStudioHostHandler(options?: {
       }
 
       case "get_brand_kit": {
-        const input = GetBrandKitInputSchema.parse(rawParams);
+        const parsed = parseInput(GetBrandKitInputSchema, rawParams, "get_brand_kit");
+        if (!parsed.ok) return parsed.errorResult;
+        const input = parsed.data;
         let kitId = input.brandKitId ?? state.settings.defaultBrandKitId;
         if (input.projectId) {
           const project = state.projects.get(input.projectId);
@@ -406,15 +477,24 @@ export function createLocalStudioHostHandler(options?: {
           }
           kitId = project.brandKitId;
         }
-        const kit = state.brandKits.get(kitId) ?? defaultBrand;
+        const kit = state.brandKits.get(kitId);
+        if (!kit && input.brandKitId) {
+          return errResult(
+            "NOT_FOUND",
+            `BrandKit '${input.brandKitId}' was not found.`,
+            "Call get_brand_kit without brandKitId to retrieve the active default BrandKit.",
+          );
+        }
         return {
           ok: true,
-          result: { brandKit: kit },
+          result: { brandKit: kit ?? defaultBrand },
         };
       }
 
       case "import_asset": {
-        const input = ImportAssetInputSchema.parse(rawParams);
+        const parsed = parseInput(ImportAssetInputSchema, rawParams, "import_asset");
+        if (!parsed.ok) return parsed.errorResult;
+        const input = parsed.data;
         const project = state.projects.get(input.projectId);
         if (!project) {
           return errResult(
@@ -468,7 +548,9 @@ export function createLocalStudioHostHandler(options?: {
       }
 
       case "apply_commands": {
-        const input = ApplyCommandsInputSchema.parse(rawParams);
+        const parsed = parseInput(ApplyCommandsInputSchema, rawParams, "apply_commands");
+        if (!parsed.ok) return parsed.errorResult;
+        const input = parsed.data;
         const project = state.projects.get(input.projectId);
         if (!project) {
           return errResult(
@@ -508,7 +590,9 @@ export function createLocalStudioHostHandler(options?: {
       }
 
       case "set_captions": {
-        const input = SetCaptionsInputSchema.parse(rawParams);
+        const parsed = parseInput(SetCaptionsInputSchema, rawParams, "set_captions");
+        if (!parsed.ok) return parsed.errorResult;
+        const input = parsed.data;
         const project = state.projects.get(input.projectId);
         if (!project) {
           return errResult(
@@ -522,7 +606,16 @@ export function createLocalStudioHostHandler(options?: {
           if (!gate.ok) return gate;
         }
 
-        let captions: Caption[] = input.captions ? [...input.captions] : [];
+        const brandKit = state.brandKits.get(project.brandKitId) ?? defaultBrand;
+        let captions: Caption[] = input.captions
+          ? input.captions.map((c) => ({
+              ...c,
+              text: normalizeUzbekApostrophes(c.text, brandKit.apostropheStyle),
+              emphasis: c.emphasis.map((e) =>
+                normalizeUzbekApostrophes(e, brandKit.apostropheStyle),
+              ),
+            }))
+          : [];
         let timingModeUsed: "srt" | "pause" | "tap_sync" | "manual" | "paid_asr" =
           input.timingMode ?? "manual";
         const warnings: string[] = [];
@@ -531,7 +624,6 @@ export function createLocalStudioHostHandler(options?: {
           const check = await assertAllowedPath(input.srtPath, state.settings.allowedFolders);
           if (!check.ok) return check;
           const srtContent = await fs.readFile(check.realPath, "utf8");
-          const brandKit = state.brandKits.get(project.brandKitId) ?? defaultBrand;
           captions = parseSrtCaptions(srtContent, brandKit.apostropheStyle);
           timingModeUsed = "srt";
         } else if (!input.captions && input.scriptText) {
@@ -564,7 +656,9 @@ export function createLocalStudioHostHandler(options?: {
       }
 
       case "render_frames": {
-        const input = RenderFramesInputSchema.parse(rawParams);
+        const parsed = parseInput(RenderFramesInputSchema, rawParams, "render_frames");
+        if (!parsed.ok) return parsed.errorResult;
+        const input = parsed.data;
         const project = state.projects.get(input.projectId);
         if (!project) {
           return errResult(
@@ -610,7 +704,9 @@ export function createLocalStudioHostHandler(options?: {
       }
 
       case "check_quality": {
-        const input = CheckQualityInputSchema.parse(rawParams);
+        const parsed = parseInput(CheckQualityInputSchema, rawParams, "check_quality");
+        if (!parsed.ok) return parsed.errorResult;
+        const input = parsed.data;
         const project = state.projects.get(input.projectId);
         if (!project) {
           return errResult(
@@ -645,7 +741,9 @@ export function createLocalStudioHostHandler(options?: {
       }
 
       case "request_review": {
-        const input = RequestReviewInputSchema.parse(rawParams);
+        const parsed = parseInput(RequestReviewInputSchema, rawParams, "request_review");
+        if (!parsed.ok) return parsed.errorResult;
+        const input = parsed.data;
         const project = state.projects.get(input.projectId);
         if (!project) {
           return errResult(
@@ -654,9 +752,11 @@ export function createLocalStudioHostHandler(options?: {
             "Call list_projects to inspect valid project IDs.",
           );
         }
+        const pendingDrafts = project.draftCommands.filter((d) => d.status === "pending");
+        const lastAuthor = pendingDrafts[pendingDrafts.length - 1]?.command.author ?? "claude";
         const res = createReviewRequest(project, {
           reviewId: makeId("review"),
-          requestedBy: "claude",
+          requestedBy: lastAuthor,
           now: nowIso(),
           summary: input.summary,
           highlights: input.highlights,
@@ -671,7 +771,9 @@ export function createLocalStudioHostHandler(options?: {
       }
 
       case "get_review": {
-        const input = GetReviewInputSchema.parse(rawParams);
+        const parsed = parseInput(GetReviewInputSchema, rawParams, "get_review");
+        if (!parsed.ok) return parsed.errorResult;
+        const input = parsed.data;
         const project = state.projects.get(input.projectId);
         if (!project) {
           return errResult(
@@ -680,20 +782,41 @@ export function createLocalStudioHostHandler(options?: {
             "Call list_projects to inspect valid project IDs.",
           );
         }
-        const review = input.reviewId
-          ? project.reviews.find((r) => r.id === input.reviewId) ?? null
-          : project.reviews[project.reviews.length - 1] ?? null;
+        if (input.reviewId) {
+          const found = project.reviews.find((r) => r.id === input.reviewId);
+          if (!found) {
+            return errResult(
+              "NOT_FOUND",
+              `Review '${input.reviewId}' was not found on project '${project.id}'.`,
+              "Call get_review without reviewId to inspect existing reviews.",
+            );
+          }
+          return {
+            ok: true,
+            result: {
+              review: found,
+              reviews: project.reviews,
+              currentRev: project.rev,
+              approvedRev: project.approvedRev,
+            },
+          };
+        }
+        const review = project.reviews[project.reviews.length - 1] ?? null;
         return {
           ok: true,
           result: {
             review,
             reviews: project.reviews,
+            currentRev: project.rev,
+            approvedRev: project.approvedRev,
           },
         };
       }
 
       case "export_project": {
-        const input = ExportProjectInputSchema.parse(rawParams);
+        const parsed = parseInput(ExportProjectInputSchema, rawParams, "export_project");
+        if (!parsed.ok) return parsed.errorResult;
+        const input = parsed.data;
         const project = state.projects.get(input.projectId);
         if (!project) {
           return errResult(
@@ -731,6 +854,8 @@ export function createLocalStudioHostHandler(options?: {
           metadata: {
             rev: project.rev,
             format: input.formatOverride ?? project.format,
+            stub: true,
+            note: "STUB(M5-core): export job queued; HyperFrames/FFmpeg render worker plugs in during M5-core.",
           },
         };
         state.jobs.set(jobId, job);
@@ -748,7 +873,9 @@ export function createLocalStudioHostHandler(options?: {
       }
 
       case "get_job": {
-        const input = GetJobInputSchema.parse(rawParams);
+        const parsed = parseInput(GetJobInputSchema, rawParams, "get_job");
+        if (!parsed.ok) return parsed.errorResult;
+        const input = parsed.data;
         const job = state.jobs.get(input.jobId);
         if (!job) {
           return errResult(

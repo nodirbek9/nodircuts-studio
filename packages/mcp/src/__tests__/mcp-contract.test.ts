@@ -1,6 +1,8 @@
+import { spawn } from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
+import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MCP_TOOL_NAMES } from "@nodircuts/schema";
 import {
@@ -364,4 +366,381 @@ describe("@nodircuts/mcp contract tests over real Unix domain socket", () => {
     if (res.ok) return;
     expect(res.error.code).toBe("TIMEOUT");
   });
+
+  it("exercises all 15 MCP tools end-to-end through real McpServer JSON-RPC (InMemoryTransport)", async () => {
+    const sampleScript = path.join(allowedDir, "script.yaml");
+    const sampleSrt = path.join(allowedDir, "captions.srt");
+    const sampleVideo = path.join(allowedDir, "talk.mp4");
+    await fs.copyFile(FIXTURE_SCRIPT, sampleScript);
+    await fs.copyFile(FIXTURE_SRT, sampleSrt);
+    await fs.writeFile(sampleVideo, Buffer.from("namuna-video-bytes"));
+
+    const controller = createLocalStudioHostHandler({
+      socketPath: sockPath,
+      settings: { allowedFolders: [allowedDir] },
+    });
+    host = await createStudioSocketHost(controller.handler, { socketPath: sockPath });
+
+    const mcpServer = createStudioMcpServer({ socketPath: sockPath });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+
+    let nextRpcId = 1;
+    const pending = new Map<
+      number,
+      { resolve: (msg: Record<string, unknown>) => void; reject: (err: Error) => void }
+    >();
+
+    clientTransport.onmessage = (msg) => {
+      const m = msg as unknown as Record<string, unknown>;
+      if (typeof m.id === "number") {
+        const waiter = pending.get(m.id);
+        if (waiter) {
+          pending.delete(m.id);
+          waiter.resolve(m);
+        }
+      }
+    };
+
+    const rpc = async (method: string, params: Record<string, unknown> = {}) => {
+      const id = nextRpcId++;
+      const promise = new Promise<Record<string, unknown>>((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+      });
+      await clientTransport.send({ jsonrpc: "2.0", id, method, params });
+      return promise;
+    };
+
+    const callTool = async (name: string, args: Record<string, unknown> = {}) => {
+      const resp = await rpc("tools/call", { name, arguments: args });
+      expect(resp.error).toBeUndefined();
+      return resp.result as {
+        isError?: boolean;
+        content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+        structuredContent?: Record<string, unknown>;
+      };
+    };
+
+    await mcpServer.connect(serverTransport);
+    await clientTransport.start();
+
+    try {
+      const initResp = await rpc("initialize", {
+        protocolVersion: "2025-03-26",
+        capabilities: {},
+        clientInfo: { name: "contract-test-client", version: "1.0.0" },
+      });
+      expect((initResp.result as { serverInfo: { name: string } }).serverInfo.name).toBe(
+        "nodircuts-studio",
+      );
+      await clientTransport.send({ jsonrpc: "2.0", method: "notifications/initialized", params: {} });
+
+      // tools/list returns exact 15 tools from docs/ARCHITECTURE.md
+      const listResp = await rpc("tools/list", {});
+      const tools = (listResp.result as { tools: Array<{ name: string }> }).tools;
+      expect(tools.map((t) => t.name).sort()).toEqual([...MCP_TOOL_NAMES].sort());
+      expect(tools).toHaveLength(15);
+
+      // 1. studio_status
+      const statusRes = await callTool("studio_status");
+      expect(statusRes.isError).toBeUndefined();
+      expect(statusRes.structuredContent?.running).toBe(true);
+      expect(statusRes.structuredContent?.readiness).toBe("ready");
+
+      // 2. list_projects (empty)
+      const listEmpty = await callTool("list_projects");
+      expect(listEmpty.structuredContent?.total).toBe(0);
+
+      // 3. create_project (and unknown templateId refusal)
+      const badTpl = await callTool("create_project", {
+        title: "Bad Tpl",
+        format: "reel_1080x1920",
+        templateId: "nonexistent-template",
+      });
+      expect(badTpl.isError).toBe(true);
+      expect(badTpl.content[0]?.text).toContain("NOT_FOUND");
+
+      const created = await callTool("create_project", {
+        title: "Namuna MCP Protocol Test",
+        format: "reel_1080x1920",
+        templateId: "talking-head-reel",
+        targetFolder: allowedDir,
+        scriptPath: sampleScript,
+      });
+      expect(created.isError).toBeUndefined();
+      const project = created.structuredContent?.project as { id: string; rev: number };
+      expect(project.rev).toBe(0);
+
+      // list_projects now shows 1 project
+      const listOne = await callTool("list_projects", { format: "reel_1080x1920", limit: 10 });
+      expect(listOne.structuredContent?.total).toBe(1);
+
+      // 4. get_project (missing -> NOT_FOUND, valid -> project)
+      const missingProj = await callTool("get_project", { projectId: "missing-id" });
+      expect(missingProj.isError).toBe(true);
+      expect(missingProj.content[0]?.text).toContain("NOT_FOUND");
+
+      const fetched = await callTool("get_project", { projectId: project.id, includeDraft: true });
+      expect((fetched.structuredContent?.project as { id: string }).id).toBe(project.id);
+
+      // 5. list_templates
+      const tpls = await callTool("list_templates", {});
+      expect(tpls.structuredContent?.templates as unknown[]).toHaveLength(6);
+
+      // 6. get_brand_kit
+      const brand = await callTool("get_brand_kit", { projectId: project.id });
+      expect((brand.structuredContent?.brandKit as { apostropheStyle: string }).apostropheStyle).toBe(
+        "typographic",
+      );
+
+      // 7. import_asset
+      const imp = await callTool("import_asset", {
+        projectId: project.id,
+        path: sampleVideo,
+        kind: "video",
+        sourceAttribution: "Namuna fixture",
+        permissionConfirmed: true,
+      });
+      expect(imp.isError).toBeUndefined();
+      let rev = imp.structuredContent?.rev as number;
+
+      // 8. apply_commands (claude + antigravity drafts, dry_run, STALE_REV)
+      const dry = await callTool("apply_commands", {
+        projectId: project.id,
+        author: "antigravity",
+        expected_rev: rev,
+        dry_run: true,
+        batch: [{ type: "project.update", patch: { title: "Dry Title" } }],
+      });
+      expect(dry.structuredContent?.dryRun).toBe(true);
+      expect(dry.structuredContent?.rev).toBe(rev);
+
+      const applied = await callTool("apply_commands", {
+        projectId: project.id,
+        author: "claude",
+        expected_rev: rev,
+        dry_run: false,
+        batch: [
+          { type: "project.update", patch: { title: "Drafted via MCP" } },
+          {
+            type: "layer.add",
+            layer: {
+              id: "hook-1",
+              type: "text",
+              frame: { x: 65, y: 300, width: 800, height: 140, rotation: 0 },
+              start: 0,
+              end: 3,
+              style: {},
+              text: "Namuna matn",
+              locked: false,
+              createdBy: "claude",
+            },
+          },
+        ],
+      });
+      expect(applied.isError).toBeUndefined();
+      const staleRev = rev;
+      rev = applied.structuredContent?.rev as number;
+
+      const staleApply = await callTool("apply_commands", {
+        projectId: project.id,
+        author: "claude",
+        expected_rev: staleRev,
+        batch: [{ type: "project.update", patch: { duration: 15 } }],
+      });
+      expect(staleApply.isError).toBe(true);
+      expect(staleApply.content[0]?.text).toContain("STALE_REV");
+
+      // 9. set_captions (stale rev refused, captions[] normalized to U+02BB/U+02BC, srtPath works)
+      const staleCaps = await callTool("set_captions", {
+        projectId: project.id,
+        expected_rev: staleRev,
+        captions: [
+          { id: "c1", text: "o'zgarish ma'lumot", start: 0, end: 1.5, emphasis: [], source: "script" },
+        ],
+      });
+      expect(staleCaps.isError).toBe(true);
+      expect(staleCaps.content[0]?.text).toContain("STALE_REV");
+
+      const directCaps = await callTool("set_captions", {
+        projectId: project.id,
+        expected_rev: rev,
+        captions: [
+          { id: "c1", text: "o'zgarish ma'lumot", start: 0, end: 1.5, emphasis: [], source: "script" },
+        ],
+      });
+      expect(directCaps.isError).toBeUndefined();
+      rev = directCaps.structuredContent?.rev as number;
+
+      const afterCaps = await callTool("get_project", { projectId: project.id, includeDraft: true });
+      const effCaptions = (afterCaps.structuredContent?.effectiveProject as { captions: Array<{ text: string }> })
+        .captions;
+      expect(effCaptions[0]?.text).toBe("o\u02BBzgarish ma\u02BClumot");
+
+      // 10. render_frames (returns real image content blocks + metadata text block; >6 fails schema)
+      const rendered = await callTool("render_frames", {
+        projectId: project.id,
+        timestamps: [0.2, 1.0],
+        includeDraft: true,
+      });
+      expect(rendered.isError).toBeUndefined();
+      const imageBlocks = rendered.content.filter((c) => c.type === "image");
+      expect(imageBlocks).toHaveLength(2);
+      expect(imageBlocks[0]?.mimeType).toBe("image/png");
+
+      const tooManyFrames = await rpc("tools/call", {
+        name: "render_frames",
+        arguments: { projectId: project.id, timestamps: [0, 1, 2, 3, 4, 5, 6] },
+      });
+      expect(
+        tooManyFrames.error !== undefined ||
+          (tooManyFrames.result as { isError?: boolean } | undefined)?.isError === true,
+      ).toBe(true);
+
+      // 11. check_quality
+      const qc = await callTool("check_quality", { projectId: project.id, includeDraft: true });
+      expect(qc.isError).toBeUndefined();
+      expect((qc.structuredContent?.report as { checks: unknown[] }).checks.length).toBeGreaterThanOrEqual(
+        12,
+      );
+
+      // 12. request_review
+      const revReq = await callTool("request_review", {
+        projectId: project.id,
+        summary: "Draft ready",
+        highlights: ["Hook + captions"],
+        touchedLayerIds: ["hook-1"],
+      });
+      expect(revReq.isError).toBeUndefined();
+      const reviewId = (revReq.structuredContent?.review as { id: string }).id;
+
+      // 13. get_review (missing reviewId -> NOT_FOUND, valid -> review + currentRev/approvedRev)
+      const missingRev = await callTool("get_review", {
+        projectId: project.id,
+        reviewId: "review-does-not-exist",
+      });
+      expect(missingRev.isError).toBe(true);
+      expect(missingRev.content[0]?.text).toContain("NOT_FOUND");
+
+      const gotRev = await callTool("get_review", { projectId: project.id, reviewId });
+      expect((gotRev.structuredContent?.review as { id: string }).id).toBe(reviewId);
+      expect(gotRev.structuredContent?.currentRev).toBe(rev);
+
+      // 14. export_project (NOT_APPROVED before owner approval, queued after)
+      const expBlocked = await callTool("export_project", { projectId: project.id });
+      expect(expBlocked.isError).toBe(true);
+      expect(expBlocked.content[0]?.text).toContain("NOT_APPROVED");
+
+      controller.approveProjectAsOwner(project.id);
+      const expOk = await callTool("export_project", {
+        projectId: project.id,
+        outputFolder: allowedDir,
+        fileName: "out.mp4",
+      });
+      expect(expOk.isError).toBeUndefined();
+      const jobId = expOk.structuredContent?.jobId as string;
+
+      // 15. get_job
+      const jobRes = await callTool("get_job", { jobId });
+      expect(jobRes.isError).toBeUndefined();
+      expect((jobRes.structuredContent?.job as { id: string; status: string }).id).toBe(jobId);
+
+      // Also verify closed-app studio_status via McpServer when socket host stops
+      await host.close();
+      host = null;
+      const closedStatus = await callTool("studio_status");
+      expect(closedStatus.isError).toBeUndefined();
+      expect(closedStatus.structuredContent?.running).toBe(false);
+      expect(closedStatus.structuredContent?.readiness).toBe("closed");
+      expect(closedStatus.structuredContent?.message).toContain("Nodircuts Studio");
+    } finally {
+      await mcpServer.close();
+    }
+  });
+
+  it("spawns packages/mcp/dist/cli.js over stdio and lists all 15 tools", async () => {
+    const cliPath = path.resolve(import.meta.dirname, "../../dist/cli.js");
+    const cliExists = await fs
+      .access(cliPath)
+      .then(() => true)
+      .catch(() => false);
+    expect(cliExists).toBe(true);
+
+    const child = spawn(process.execPath, [cliPath], {
+      env: {
+        ...process.env,
+        NODIRCUTS_STUDIO_SOCKET: path.join(tmpDir, "missing-cli.sock"),
+        HYPERFRAMES_NO_TELEMETRY: "1",
+        DO_NOT_TRACK: "1",
+      },
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+
+    const responses: Array<Record<string, unknown>> = [];
+    let stdoutBuf = "";
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdoutBuf += chunk.toString("utf8");
+      while (true) {
+        const idx = stdoutBuf.indexOf("\n");
+        if (idx === -1) break;
+        const line = stdoutBuf.slice(0, idx).trim();
+        stdoutBuf = stdoutBuf.slice(idx + 1);
+        if (line) responses.push(JSON.parse(line) as Record<string, unknown>);
+      }
+    });
+
+    const waitForId = async (id: number) => {
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline) {
+        const found = responses.find((r) => r.id === id);
+        if (found) return found;
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      throw new Error(`Timed out waiting for stdio JSON-RPC id=${id}`);
+    };
+
+    try {
+      child.stdin.write(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-03-26",
+            capabilities: {},
+            clientInfo: { name: "stdio-smoke", version: "1.0.0" },
+          },
+        })}\n`,
+      );
+      const init = await waitForId(1);
+      expect((init.result as { serverInfo: { name: string } }).serverInfo.name).toBe(
+        "nodircuts-studio",
+      );
+
+      child.stdin.write(
+        `${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} })}\n`,
+      );
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} })}\n`);
+      const list = await waitForId(2);
+      const toolNames = (list.result as { tools: Array<{ name: string }> }).tools.map((t) => t.name);
+      expect(toolNames.sort()).toEqual([...MCP_TOOL_NAMES].sort());
+
+      child.stdin.write(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: 3,
+          method: "tools/call",
+          params: { name: "studio_status", arguments: {} },
+        })}\n`,
+      );
+      const status = await waitForId(3);
+      const structured = (status.result as { structuredContent: { readiness: string; running: boolean } })
+        .structuredContent;
+      expect(structured.running).toBe(false);
+      expect(structured.readiness).toBe("closed");
+    } finally {
+      child.stdin.end();
+      child.kill();
+    }
+  });
 });
+
