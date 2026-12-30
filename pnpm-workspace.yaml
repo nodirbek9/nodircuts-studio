@@ -1,0 +1,13 @@
+packages:
+  - 'packages/*'
+  - 'apps/*'
+  - 'spikes/*'
+
+autoInstallPeers: true
+strictPeerDependencies: false
+engineStrict: true
+
+allowBuilds:
+  esbuild: true
+  puppeteer: false
+  '@swc/core': true

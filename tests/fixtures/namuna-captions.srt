@@ -1,0 +1,19 @@
+1
+00:00:00,150 --> 00:00:01,650
+Namuna: yangi oʻzgarish
+
+2
+00:00:01,950 --> 00:00:03,650
+Yangi gʻoya va qoʻllanma
+
+3
+00:00:04,050 --> 00:00:05,950
+Muhim maʼlumot tekshirildi
+
+4
+00:00:06,350 --> 00:00:08,250
+Qisqa eʼlon tayyor
+
+5
+00:00:08,650 --> 00:00:09,850
+Fayl Finderʼda koʻrsatiladi

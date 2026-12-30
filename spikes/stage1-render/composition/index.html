@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="uz-Latn">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1080, height=1920, initial-scale=1" />
+    <title>Nodircuts Studio — Stage 1 Uzbek Parity Spike</title>
+    <style>
+      @font-face {
+        font-family: 'Schibsted Grotesk';
+        font-style: normal;
+        font-weight: 400;
+        font-display: block;
+        src: url('./fonts/schibsted-grotesk-latin-400-normal.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'Schibsted Grotesk';
+        font-style: normal;
+        font-weight: 500;
+        font-display: block;
+        src: url('./fonts/schibsted-grotesk-latin-500-normal.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'Schibsted Grotesk';
+        font-style: normal;
+        font-weight: 600;
+        font-display: block;
+        src: url('./fonts/schibsted-grotesk-latin-600-normal.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'Schibsted Grotesk';
+        font-style: normal;
+        font-weight: 700;
+        font-display: block;
+        src: url('./fonts/schibsted-grotesk-latin-700-normal.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'Schibsted Grotesk';
+        font-style: normal;
+        font-weight: 800;
+        font-display: block;
+        src: url('./fonts/schibsted-grotesk-latin-800-normal.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'Schibsted Grotesk';
+        font-style: normal;
+        font-weight: 900;
+        font-display: block;
+        src: url('./fonts/schibsted-grotesk-latin-900-normal.woff2') format('woff2');
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: #030304;
+        color: #f7f7f5;
+        font-family: 'Schibsted Grotesk', sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: #030304;
+        font-family: 'Schibsted Grotesk', sans-serif;
+      }
+
+      #namuna-video {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        object-fit: cover;
+        display: block;
+      }
+
+      .meta-chip {
+        position: absolute;
+        left: 65px;
+        top: 286px;
+        height: 44px;
+        padding: 0 16px;
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        background: #151517;
+        border: 1px solid #2b2b2e;
+        border-radius: 8px;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: #a6a6a2;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .meta-chip strong {
+        color: #f7f7f5;
+        font-weight: 700;
+      }
+
+      .caption-cue {
+        position: absolute;
+        left: 65px;
+        width: 895px;
+        top: 1098px;
+        height: 138px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+      }
+
+      .caption-card {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 10px 12px;
+        max-width: 879px;
+        padding: 18px 28px;
+        background: #151517;
+        border: 2px solid #2b2b2e;
+        border-radius: 16px;
+        color: #f7f7f5;
+        font-family: 'Schibsted Grotesk', sans-serif;
+        font-size: 46px;
+        font-weight: 700;
+        line-height: 1.18;
+        letter-spacing: -0.015em;
+        text-align: center;
+      }
+
+      .caption-card .hl {
+        display: inline-block;
+        padding: 2px 12px;
+        border-radius: 8px;
+        background: #d1fe17;
+        color: #030304;
+        font-weight: 800;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="stage1-uzbek"
+      data-root="true"
+      data-width="1080"
+      data-height="1920"
+      data-duration="10"
+    >
+      <video
+        id="namuna-video"
+        src="./namuna-10s.mp4"
+        data-start="0"
+        data-duration="10"
+        data-track-index="0"
+        playsinline
+        preload="auto"
+      ></video>
+
+      <div id="meta-badge" class="meta-chip" data-start="0" data-duration="10" data-track-index="2">
+        <strong>NAMUNA</strong>
+        <span>1080x1920</span>
+        <span>30 FPS</span>
+        <span>UZ-LATN</span>
+      </div>
+
+      <div id="cap-1" class="caption-cue" data-start="0.15" data-duration="1.50" data-track-index="1">
+        <div class="caption-card">
+          <span>Namuna: yangi</span>
+          <span class="hl">oʻzgarish</span>
+        </div>
+      </div>
+
+      <div id="cap-2" class="caption-cue" data-start="1.95" data-duration="1.70" data-track-index="1">
+        <div class="caption-card">
+          <span>Yangi</span>
+          <span class="hl">gʻoya</span>
+          <span>va qoʻllanma</span>
+        </div>
+      </div>
+
+      <div id="cap-3" class="caption-cue" data-start="4.05" data-duration="1.90" data-track-index="1">
+        <div class="caption-card">
+          <span>Muhim</span>
+          <span class="hl">maʼlumot</span>
+          <span>tekshirildi</span>
+        </div>
+      </div>
+
+      <div id="cap-4" class="caption-cue" data-start="6.35" data-duration="1.90" data-track-index="1">
+        <div class="caption-card">
+          <span>Qisqa</span>
+          <span class="hl">eʼlon</span>
+          <span>tayyor</span>
+        </div>
+      </div>
+
+      <div id="cap-5" class="caption-cue" data-start="8.65" data-duration="1.20" data-track-index="1">
+        <div class="caption-card">
+          <span>Fayl</span>
+          <span class="hl">Finderʼda</span>
+          <span>koʻrsatiladi</span>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

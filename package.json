@@ -1,0 +1,22 @@
+{
+  "name": "nodircuts-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=22.19.0",
+    "pnpm": ">=11.0.0"
+  },
+  "scripts": {
+    "check:fonts": "node scripts/check-fonts.mjs",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "vitest run",
+    "spike:stage1": "HYPERFRAMES_NO_TELEMETRY=1 DO_NOT_TRACK=1 PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 pnpm --filter @nodircuts/spike-stage1-render run spike"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="uz-Latn">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1080, height=1920, initial-scale=1" />
+    <title>Nodircuts Studio — Stage 1 Player Preview</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: #030304;
+      }
+
+      hyperframes-player {
+        display: block;
+        width: 1080px;
+        height: 1920px;
+      }
+    </style>
+  </head>
+  <body>
+    <hyperframes-player id="player" width="1080" height="1920" muted></hyperframes-player>
+    <script type="module">
+      import "/player/hyperframes-player.js";
+
+      const origin = window.location.origin;
+      const player = document.getElementById("player");
+
+      window.__playerState = {
+        ready: false,
+        assetsReady: false,
+        painted: false,
+        errors: [],
+      };
+
+      player.addEventListener("error", (ev) => {
+        window.__playerState.errors.push({ type: "error", detail: String(ev.detail?.message ?? ev.detail ?? ev.type) });
+      });
+      player.addEventListener("playbackerror", (ev) => {
+        window.__playerState.errors.push({ type: "playbackerror", detail: String(ev.detail?.message ?? ev.detail ?? ev.type) });
+      });
+      player.addEventListener("ready", () => {
+        window.__playerState.ready = true;
+      });
+      player.addEventListener("assetsready", () => {
+        window.__playerState.assetsReady = true;
+      });
+      player.addEventListener("painted", () => {
+        window.__playerState.painted = true;
+      });
+
+      player.setAttribute("runtime-src", `${origin}/player/hyperframe.runtime.iife.js`);
+      player.setAttribute("src", `${origin}/index.html`);
+    </script>
+  </body>
+</html>

@@ -1,0 +1,42 @@
+schemaVersion: 1
+id: namuna-10s
+title: "Namuna: Uzbek subtitr sinovi"
+label: "Namuna"
+isSample: true
+language: uz-Latn
+apostropheStyle: typographic
+durationSeconds: 10.0
+sourceNote: "Synthetic Namuna fixture generated locally for Nodircuts Studio tests. No real client, review, or metric."
+segments:
+  - id: seg-1
+    start: 0.15
+    end: 1.65
+    text: "Namuna: yangi oʻzgarish"
+    emphasis:
+      - "oʻzgarish"
+  - id: seg-2
+    start: 1.95
+    end: 3.65
+    text: "Yangi gʻoya va qoʻllanma"
+    emphasis:
+      - "gʻoya"
+      - "qoʻllanma"
+  - id: seg-3
+    start: 4.05
+    end: 5.95
+    text: "Muhim maʼlumot tekshirildi"
+    emphasis:
+      - "maʼlumot"
+  - id: seg-4
+    start: 6.35
+    end: 8.25
+    text: "Qisqa eʼlon tayyor"
+    emphasis:
+      - "eʼlon"
+  - id: seg-5
+    start: 8.65
+    end: 9.85
+    text: "Fayl Finderʼda koʻrsatiladi"
+    emphasis:
+      - "Finderʼda"
+      - "koʻrsatiladi"
